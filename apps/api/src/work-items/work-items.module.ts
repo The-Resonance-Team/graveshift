@@ -6,7 +6,7 @@ import { AuditModule } from '../audit/audit.module';
 import { bootConfig, type RootBootConfig } from '../config/boot.config';
 import { GRAVESHIFT_CONFIG } from '../config/config.provider';
 import { AuditedWorkCommands, WORK_COMMANDS_INNER } from '../fix/audited-work.commands';
-import { DaemonWorkClient } from '../fix/daemon-work.client';
+import { DaemonWorkClient } from '../api/daemon/work.client';
 import { HauntingsModule } from '../hauntings/hauntings.module';
 import { InternalWorkController } from './controllers/internal-work.controller';
 import { WorkIngressController } from './controllers/work-ingress.controller';

@@ -2,13 +2,18 @@ import {
   AnswerCommandSchema,
   FixNowCommandSchema,
   TriageCommandSchema,
-  WORK_COMMAND_PATHS,
   WorkError,
   type WorkCommands,
 } from '@graveshift/work';
 
 import { bearerMatches, HttpFailure, jsonResponse, readJson, within } from './private-http';
 import type { FetchHandler } from './routes';
+
+const COMMAND_PATHS = {
+  triage: '/internal/work/triage',
+  'fix-now': '/internal/work/fix-now',
+  answer: '/internal/work/answer',
+} as const;
 
 export interface CommandOptions {
   commands: WorkCommands;
@@ -22,7 +27,7 @@ export interface CommandOptions {
 export function createCommandHandler(options: CommandOptions): FetchHandler {
   return async (request) => {
     const path = new URL(request.url).pathname;
-    if (!Object.values(WORK_COMMAND_PATHS).some((entry) => entry === path)) {
+    if (!Object.values(COMMAND_PATHS).some((entry) => entry === path)) {
       return jsonResponse({ message: 'Not found' }, 404);
     }
     if (!bearerMatches(request, options.token)) {
@@ -37,9 +42,9 @@ export function createCommandHandler(options: CommandOptions): FetchHandler {
     try {
       const raw = await readJson(request, options.maxBytes, options.timeoutMs);
       const schema =
-        path === WORK_COMMAND_PATHS.triage
+        path === COMMAND_PATHS.triage
           ? TriageCommandSchema
-          : path === WORK_COMMAND_PATHS['fix-now']
+          : path === COMMAND_PATHS['fix-now']
             ? FixNowCommandSchema
             : AnswerCommandSchema;
       const checked = schema.safeParse(raw);
@@ -48,10 +53,10 @@ export function createCommandHandler(options: CommandOptions): FetchHandler {
         throw new WorkError('PROJECT_FORBIDDEN', 'Work item belongs to another project');
       }
       let result: Promise<unknown>;
-      if (path === WORK_COMMAND_PATHS.triage) {
+      if (path === COMMAND_PATHS.triage) {
         const { caller, id, input } = TriageCommandSchema.parse(raw);
         result = options.commands.triage(caller, id, input);
-      } else if (path === WORK_COMMAND_PATHS['fix-now']) {
+      } else if (path === COMMAND_PATHS['fix-now']) {
         const { caller, id, input } = FixNowCommandSchema.parse(raw);
         result = options.commands.fixNow(caller, id, input);
       } else {

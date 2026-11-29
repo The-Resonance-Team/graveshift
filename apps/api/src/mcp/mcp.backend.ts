@@ -1,32 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { InjectHttpClient, type HttpClient, HttpResponseError } from '@nestjs/http-client';
-import {
-  LogLinesSchema,
-  type AuditDraft,
-  type AuditEntry,
-  type CounterSnapshot,
-  CounterSnapshotSchema,
-  type ServiceView,
-  ServiceViewsSchema,
-} from '@graveshift/core';
-import { type RecordedHaunting, RecordedHauntingSchema } from '@graveshift/core/recorded';
-import {
-  SharedPolicyContextSchema,
-  type SharedPolicyContext,
-} from '@graveshift/core/policy-context';
-import { z } from 'zod';
+import type { AuditDraft, AuditEntry, CounterSnapshot, ServiceView } from '@graveshift/core';
+import type { RecordedHaunting } from '@graveshift/core/recorded';
+import type { SharedPolicyContext } from '@graveshift/core/policy-context';
 
 import type { VerifyResult } from '../audit/audit.types';
 import { AUDIT_READER, type AuditReader, AUDIT_SINK, type AuditSink } from '../audit/audit.sink';
-import { DaemonUnavailableError } from './mcp.errors';
+import { DaemonReadClient } from '../api/daemon/read.client';
 import { McpProjectContext } from './mcp-project-context';
 import type { AuditAcknowledgement, McpAuditWriter } from './mcp.types';
-
-interface Parser<T> {
-  parse(value: unknown): T;
-}
-
-const COUNT = z.number().nullable();
 
 /**
  * The one named adapter from the API to daemon reads. It POSTs a command to
@@ -36,42 +17,22 @@ const COUNT = z.number().nullable();
 @Injectable()
 export class HttpMcpBackend implements McpAuditWriter {
   constructor(
-    @InjectHttpClient('daemon-read') private readonly http: HttpClient,
+    private readonly daemon: DaemonReadClient,
     @Inject(AUDIT_SINK) private readonly audit: AuditSink,
     private readonly projectContext: McpProjectContext,
     @Inject(AUDIT_READER) private readonly auditReader: AuditReader,
   ) {}
 
-  private fail(error: unknown): never {
-    if (error instanceof HttpResponseError && (error.status === 401 || error.status === 403)) {
-      throw new DaemonUnavailableError(error, 'daemon_auth');
-    }
-    throw new DaemonUnavailableError(error);
+  async listServices(): Promise<ServiceView[]> {
+    return this.daemon.listServices(this.projectContext.require());
   }
 
-  private async read<T>(action: string, fields: object, parser: Parser<T>): Promise<T> {
-    const projectId = this.projectContext.require();
-    try {
-      const { data } = await this.http.post<unknown>(`/internal/read/${action}`, {
-        json: { projectId, ...fields },
-      });
-      return parser.parse(data);
-    } catch (error) {
-      return this.fail(error);
-    }
-  }
-
-  listServices(): Promise<ServiceView[]> {
-    return this.read('services', {}, ServiceViewsSchema);
-  }
-
-  listIncidents(): Promise<RecordedHaunting[]> {
-    return this.read('incidents', {}, z.array(RecordedHauntingSchema));
+  async listIncidents(): Promise<RecordedHaunting[]> {
+    return this.daemon.listIncidents(this.projectContext.require());
   }
 
   async getIncident(id: string): Promise<RecordedHaunting | undefined> {
-    const view = await this.read('incident', { id }, RecordedHauntingSchema.nullable());
-    return view ?? undefined;
+    return this.daemon.getIncident(this.projectContext.require(), id);
   }
 
   listAudit(opts: { afterSeq: number; limit: number }): Promise<AuditEntry[]> {
@@ -84,21 +45,21 @@ export class HttpMcpBackend implements McpAuditWriter {
     return this.auditReader.verifyChain(projectId);
   }
 
-  tailLogs(service: string, lines: number): Promise<string[]> {
-    return this.read('logs', { service, lines }, LogLinesSchema);
+  async tailLogs(service: string, lines: number): Promise<string[]> {
+    return this.daemon.tailLogs(this.projectContext.require(), service, lines);
   }
 
   async queryMetric(promql: string): Promise<number | null> {
-    return this.read('metric', { promql }, COUNT);
+    return this.daemon.queryMetric(this.projectContext.require(), promql);
   }
 
-  getCounters(incidentId: string): Promise<CounterSnapshot> {
-    return this.read('counters', { incidentId }, CounterSnapshotSchema);
+  async getCounters(incidentId: string): Promise<CounterSnapshot> {
+    return this.daemon.getCounters(this.projectContext.require(), incidentId);
   }
 
   /** Complete facts derived from the same durable state the tools read. */
-  policyContext(incidentId: string): Promise<SharedPolicyContext> {
-    return this.read('context', { incidentId }, SharedPolicyContextSchema);
+  async policyContext(incidentId: string): Promise<SharedPolicyContext> {
+    return this.daemon.policyContext(this.projectContext.require(), incidentId);
   }
 
   /** The real adapter enforces the Project guard that the stdio writer only stubs. */

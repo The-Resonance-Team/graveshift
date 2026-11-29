@@ -70,6 +70,8 @@ jobs:
       - uses: ./.github/actions/setup-bun
       - name: Lint
         run: bun run lint
+      - name: Check API client placement
+        run: bun run check:api-clients
 
   db:
     needs: changes
@@ -119,8 +121,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/setup-bun
-      - name: Test
-        run: bun run test
+      - name: Emulate API contracts
+        run: bun run test:emulate
+      - name: Unit tests
+        run: bun run test:unit
 
   test-database:
     needs: changes

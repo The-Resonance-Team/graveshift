@@ -1,8 +1,8 @@
 import { AuditDraftSchema, GraveshiftError } from '@graveshift/core';
 import { z } from 'zod';
 
-import * as claims from './claims';
-import type { HttpFetch, RequiredAudit } from './types';
+import * as claims from '../claims';
+import type { HttpFetch, RequiredAudit } from '../types';
 
 export class AuditTransportError extends GraveshiftError<
   'AUDIT_CONFIG' | 'AUDIT_UNAVAILABLE' | 'AUDIT_REJECTED' | 'AUDIT_ACK_INVALID'

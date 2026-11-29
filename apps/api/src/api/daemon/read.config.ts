@@ -2,7 +2,8 @@ import { Global, Module } from '@nestjs/common';
 import * as configuration from '@nestjs/config';
 import { HttpClientModule } from '@nestjs/http-client';
 
-import type { RootEnv } from '../config/env.schema';
+import type { RootEnv } from '../../config/env.schema';
+import { DaemonReadClient } from './read.client';
 
 /**
  * ADR 0020: the named read client presents the same daemon internal token the
@@ -47,6 +48,7 @@ export class DaemonReadConfigModule {}
       }),
     }),
   ],
-  exports: [HttpClientModule],
+  providers: [DaemonReadClient],
+  exports: [HttpClientModule, DaemonReadClient],
 })
 export class DaemonReadClientModule {}

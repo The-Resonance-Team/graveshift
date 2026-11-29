@@ -17,7 +17,7 @@ import { ConfigController } from './config/config.controller';
 import { RootConfigModule } from './config/config.module';
 import { HauntingsModule } from './hauntings/hauntings.module';
 import { InternalAccessModule } from './internal/internal.module';
-import { InternalHttpModule } from './internal/internal-http.module';
+import { InternalHttpModule } from './api/daemon/internal-http.module';
 import { IdentityModule } from './identity/identity.module';
 import { InternalConfigController } from './internal/internal-config.controller';
 import { PolicyContextController } from './internal/policy-context.controller';

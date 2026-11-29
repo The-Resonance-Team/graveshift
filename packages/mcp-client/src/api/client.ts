@@ -13,7 +13,7 @@ import {
   toolInputSchemas,
   type PromptName,
   type ToolName,
-} from './catalog';
+} from '../catalog';
 import { McpConnection, type CallOptions, type GraveshiftMcpOptions } from './connection';
 import { GraveshiftMcpToolError, GraveshiftMcpValidationError } from './errors';
 import { firstTextBlock, parseToolReply, promptArgsToStrings, singleTextResource } from './reply';

@@ -13,7 +13,8 @@ import { InternalGuard } from '../../api/src/internal/internal.guard';
 import { ProjectGrant } from '../../api/src/internal/project-grant';
 import { testProjectGrant } from '../../api/src/internal/testing/project-grant.fixture';
 import { dbTestEnabled, openTestDatabase, resetDatabase } from '../../api/test/database/fixtures';
-import { createPrivateApi } from './api-client';
+import { createPrivateApi } from './api/transport';
+import { createDaemonApi } from './api/client';
 import { createAudit, gatewayAudit } from './audit';
 import { BootConfigSchema, configuredGateway, loadBootConfig } from './boot-config';
 import { readDaemonConfig } from './config';
@@ -158,12 +159,14 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
       },
       { preconnect: () => {} },
     );
-    return createPrivateApi({
-      origin: 'http://127.0.0.1:3000',
-      token: apiToken,
-      timeoutMs: 1000,
-      fetch: fetcher,
-    });
+    return createDaemonApi(
+      createPrivateApi({
+        origin: 'http://127.0.0.1:3000',
+        token: apiToken,
+        timeoutMs: 1000,
+        fetch: fetcher,
+      }),
+    );
   }
 
   test('boot consumes the stored project grant', async () => {
@@ -173,7 +176,7 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
 
   test('gateway audit acknowledgement follows the durable append', async () => {
     const { db, platform } = await make();
-    const write = createAudit(platform.api);
+    const write = createAudit(createDaemonApi(platform.api));
     const ack = await withFixAuditScope(() =>
       gatewayAudit(write)({
         callId: 'call-1',
@@ -195,15 +198,19 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
     const { db, platform } = await make();
     await platform.seedHaunting();
     const snapshot = { item: item(), version: 1, diagnosis };
-    const result = await contextClient(platform.api, policy)(caller, snapshot);
+    const result = await contextClient(createDaemonApi(platform.api), policy)(caller, snapshot);
     expect(result.repo.services).toEqual(['checkout']);
     expect(result.deploymentId).toBe(TEST_BASE_SHA);
     const mismatched = { ...snapshot, diagnosis: { ...diagnosis, confidence: 0.5 } };
-    await expect(contextClient(platform.api, policy)(caller, mismatched)).rejects.toMatchObject({
+    await expect(
+      contextClient(createDaemonApi(platform.api), policy)(caller, mismatched),
+    ).rejects.toMatchObject({
       failure: 'invalid_context',
     });
     await db.haunting.deleteMany();
-    await expect(contextClient(platform.api, policy)(caller, snapshot)).rejects.toMatchObject({
+    await expect(
+      contextClient(createDaemonApi(platform.api), policy)(caller, snapshot),
+    ).rejects.toMatchObject({
       failure: 'context_unavailable',
     });
   });

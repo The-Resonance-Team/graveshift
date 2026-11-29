@@ -1,17 +1,12 @@
 import { createHash } from 'node:crypto';
 import { selectAgentByKeywords, type AgentConfig } from '@graveshift/agents';
 import type { EventEnvelope, WorkItem } from '@graveshift/core';
-import { CreatedWorkResultSchema } from '@graveshift/work';
-import {
-  prepareRecordedHaunting,
-  RecordedHauntingSchema,
-  type RecordedHaunting,
-} from '@graveshift/core/recorded';
+import { prepareRecordedHaunting, type RecordedHaunting } from '@graveshift/core/recorded';
 import { diagnose } from '@graveshift/diagnoser';
 import type { Gateway } from '@graveshift/gateway';
 import { createWatcher, type WatcherOutcome } from '@graveshift/watcher';
 
-import type { PrivateApi } from './api-client';
+import type { DaemonApi } from './api/client';
 import { withAuditScope } from './audit';
 import { HttpFailure } from './private-http';
 import { withModelContext } from './model-context';
@@ -20,7 +15,7 @@ import { withModelContext } from './model-context';
 const DAEMON_ACTOR = 'daemon';
 
 export interface ObservationOptions {
-  api: PrivateApi;
+  api: DaemonApi;
   gateway: Pick<Gateway, 'run'>;
   agents: readonly AgentConfig[];
   logs(service: string, lines: number, projectId: string): Promise<string[]>;
@@ -113,19 +108,15 @@ export async function createObservations(options: ObservationOptions) {
   const pending = new Map<string, Pending>();
   const write = async (eventId: string, input: RecordedHaunting, projectId: string) => {
     const view = prepareRecordedHaunting(input);
-    const persisted = await api.post(
-      '/internal/hauntings',
-      {
-        projectId,
-        eventId,
-        environment: current.environment ?? undefined,
-        view: {
-          ...view,
-          deploymentId: current.deploymentId ?? view.deploymentId ?? null,
-        },
+    const persisted = await api.hauntings.record({
+      projectId,
+      eventId,
+      environment: current.environment ?? undefined,
+      view: {
+        ...view,
+        deploymentId: current.deploymentId ?? view.deploymentId ?? null,
       },
-      RecordedHauntingSchema,
-    );
+    });
     const at = Date.parse(current.observedAt);
     views.set(eventKey(projectId, persisted.incident.id), persisted, at);
     byService.set(serviceKey(projectId, persisted.incident.service), persisted.incident.id, at);
@@ -145,11 +136,7 @@ export async function createObservations(options: ObservationOptions) {
     const pendingKey = eventKey(projectId, event.id);
     let outcomes = pending.get(pendingKey)?.outcomes;
     if (outcomes === undefined) {
-      const active = await api.post(
-        '/internal/hauntings/active',
-        { projectId, service: event.service },
-        RecordedHauntingSchema.nullable(),
-      );
+      const active = await api.hauntings.active(projectId, event.service);
       if (
         active !== null &&
         (active.incident.service !== event.service ||
@@ -182,11 +169,7 @@ export async function createObservations(options: ObservationOptions) {
       const { change } = outcome;
       let prior = views.get(eventKey(projectId, change.incident.id), now);
       try {
-        prior = await api.post(
-          '/internal/hauntings/get',
-          { projectId, id: change.incident.id },
-          RecordedHauntingSchema,
-        );
+        prior = await api.hauntings.get(projectId, change.incident.id);
       } catch (error) {
         if (!(error instanceof HttpFailure) || error.status !== 404) throw error;
       }
@@ -266,15 +249,7 @@ export async function createObservations(options: ObservationOptions) {
           projectId,
         );
       }
-      const created = await api.post(
-        '/internal/work-items/from-haunting',
-        {
-          projectId,
-          eventId: event.id,
-          incidentId: diagnosed.incident.id,
-        },
-        CreatedWorkResultSchema,
-      );
+      const created = await api.workFromHaunting(projectId, event.id, diagnosed.incident.id);
       await options.onWork(created.item, diagnosed.incident.id, projectId);
     };
     try {

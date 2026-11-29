@@ -18,13 +18,13 @@
  * Reply envelope types come from `@modelcontextprotocol/client`; import them from
  * that package when a caller needs them.
  */
-export { createGraveshiftMcp, GraveshiftMcpClient } from './client';
+export { createGraveshiftMcp, GraveshiftMcpClient } from './api/client';
 export {
   McpConnection,
   type CallOptions,
   type GraveshiftMcpClientBaseOptions,
   type GraveshiftMcpOptions,
-} from './connection';
+} from './api/connection';
 export {
   MCP_SERVER_INFO,
   POSTMORTEM_MIME_TYPE,
@@ -42,8 +42,8 @@ export {
   type ToolName,
   type ToolSpec,
 } from './catalog';
-export type { Credential } from './credential';
-export { resolveCredential } from './credential';
+export type { Credential } from './api/credential';
+export { resolveCredential } from './api/credential';
 /** Re-exported so callers can type a custom `fetch` (tests, proxies) without depending on the MCP SDK directly. */
 export type { FetchLike } from '@modelcontextprotocol/client';
 export {
@@ -57,7 +57,7 @@ export {
   GraveshiftMcpValidationError,
   toGraveshiftMcpError,
   type GraveshiftMcpErrorKind,
-} from './errors';
+} from './api/errors';
 export {
   AuditEntryViewSchema,
   AuditEntryViewsSchema,
@@ -88,7 +88,7 @@ export {
   type PolicyMode,
   type ProposeFixResult,
   type ServiceView,
-} from './schemas';
+} from './api/schemas';
 export {
   DEFAULT_MAX_RETRIES,
   MAX_RETRIES_CEILING,
@@ -97,11 +97,11 @@ export {
   withRetry,
   type RetryHooks,
   type RetryPolicy,
-} from './retry';
+} from './api/retry';
 export {
   buildTransport,
   type CustomTransportConfig,
   type StdioTransportConfig,
   type StreamableHttpTransportConfig,
   type TransportConfig,
-} from './transport';
+} from './api/transport';

@@ -1,6 +1,6 @@
 export { createDockerRestarter, createKubeWriter } from './backends';
-export { AuditTransportError, createAdmissionHttp, createAuditHttp } from './audit-http';
-export type { AuditHttpOptions } from './audit-http';
+export { AuditTransportError, createAdmissionHttp, createAuditHttp } from './api/audit-http';
+export type { AuditHttpOptions } from './api/audit-http';
 export { createActuator } from './execute';
 export type { Actuator, ActuatorOptions } from './execute';
 export type {

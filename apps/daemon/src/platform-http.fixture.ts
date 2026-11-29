@@ -15,7 +15,7 @@ import { DeployRepo } from '../../api/src/deploys/deploy.repo';
 import { DeploymentClosure } from '../../api/src/deploys/deployment-closure';
 import { bootConfig } from '../../api/src/config/boot.config';
 import { ProjectGrant } from '../../api/src/internal/project-grant';
-import { DaemonWorkClient } from '../../api/src/fix/daemon-work.client';
+import { DaemonWorkClient } from '../../api/src/api/daemon/work.client';
 import { HauntingController } from '../../api/src/hauntings/haunting.controller';
 import { HauntingRepo } from '../../api/src/hauntings/haunting.repo';
 import { HauntingService } from '../../api/src/hauntings/haunting.service';
@@ -28,7 +28,7 @@ import { WorkIngressController } from '../../api/src/work-items/controllers/work
 import { WorkItemsController } from '../../api/src/work-items/controllers/work-items.controller';
 import { WorkIngressService } from '../../api/src/work-items/work-ingress.service';
 import { WorkItemRepo } from '../../api/src/work-items/work-item.repo';
-import { createPrivateApi } from './api-client';
+import { createPrivateApi } from './api/transport';
 import { caller, policy } from './flow-fixtures';
 import type { FetchHandler } from './routes';
 import { testProjectGrant } from '../../api/src/internal/testing/project-grant.fixture';

@@ -62,10 +62,3 @@ export const FixNowCommandSchema = z
 export const AnswerCommandSchema = z
   .object({ caller: WorkCallerSchema, id: z.string().min(1), input: AnswerBodySchema })
   .strict();
-
-export const WORK_COMMAND_PATHS = {
-  triage: '/internal/work/triage',
-  'fix-now': '/internal/work/fix-now',
-  answer: '/internal/work/answer',
-} as const;
-export type WorkCommandAction = keyof typeof WORK_COMMAND_PATHS;

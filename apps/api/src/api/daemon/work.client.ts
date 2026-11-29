@@ -1,7 +1,6 @@
 import {
   FixResultSchema,
   TriageResultSchema,
-  WORK_COMMAND_PATHS,
   WorkError,
   WorkErrorSchema,
   type AnswerBody,
@@ -16,20 +15,26 @@ import { BadGatewayException, Injectable, ServiceUnavailableException } from '@n
 import { HttpClient, HttpResponseError, InjectHttpClient } from '@nestjs/http-client';
 import type { z } from 'zod';
 
+const COMMAND_PATHS = {
+  triage: '/internal/work/triage',
+  'fix-now': '/internal/work/fix-now',
+  answer: '/internal/work/answer',
+} as const;
+
 @Injectable()
 export class DaemonWorkClient implements WorkCommands {
   constructor(@InjectHttpClient('daemon') private readonly http: HttpClient) {}
 
   triage(caller: WorkCaller, id: string, body: TriageBody): Promise<TriageResult> {
-    return this.send(WORK_COMMAND_PATHS.triage, { caller, id, input: body }, TriageResultSchema);
+    return this.send(COMMAND_PATHS.triage, { caller, id, input: body }, TriageResultSchema);
   }
 
   fixNow(caller: WorkCaller, id: string, body: FixNowBody): Promise<FixResult> {
-    return this.send(WORK_COMMAND_PATHS['fix-now'], { caller, id, input: body }, FixResultSchema);
+    return this.send(COMMAND_PATHS['fix-now'], { caller, id, input: body }, FixResultSchema);
   }
 
   answer(caller: WorkCaller, id: string, body: AnswerBody): Promise<FixResult> {
-    return this.send(WORK_COMMAND_PATHS.answer, { caller, id, input: body }, FixResultSchema);
+    return this.send(COMMAND_PATHS.answer, { caller, id, input: body }, FixResultSchema);
   }
 
   private async send<Result>(

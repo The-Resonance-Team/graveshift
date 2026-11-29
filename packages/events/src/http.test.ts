@@ -1,7 +1,7 @@
 import { EnvelopeError, type EventEnvelope, EventEnvelopeSchema } from '@graveshift/core';
 import { describe, expect, test } from 'bun:test';
 
-import { createHttpPublisher } from './http';
+import { createHttpPublisher } from './api/http';
 
 const envelope: EventEnvelope = {
   id: 'evt-1',

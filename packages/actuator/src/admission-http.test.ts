@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { createAdmissionHttp } from './audit-http';
+import { createAdmissionHttp } from './api/audit-http';
 import { runtimeClaim } from './claims';
 import { signRequest } from './sign';
 import { SECRET, signed, unsigned } from './test-helpers';

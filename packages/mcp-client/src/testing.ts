@@ -2,10 +2,10 @@ import { InMemoryTransport, type FetchLike } from '@modelcontextprotocol/client'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { fileURLToPath } from 'node:url';
 
-import { createGraveshiftMcp, type GraveshiftMcpClient } from './client';
-import type { GraveshiftMcpClientBaseOptions } from './connection';
-import type { Credential } from './credential';
-import type { StdioTransportConfig } from './transport';
+import { createGraveshiftMcp, type GraveshiftMcpClient } from './api/client';
+import type { GraveshiftMcpClientBaseOptions } from './api/connection';
+import type { Credential } from './api/credential';
+import type { StdioTransportConfig } from './api/transport';
 import { createFakeMcpServer, type FakeMcpServer } from './fixtures/fake-server';
 
 /**

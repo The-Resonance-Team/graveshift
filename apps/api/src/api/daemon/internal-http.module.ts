@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { HttpClientModule } from '@nestjs/http-client';
 
-import { bootConfig, type RootBootConfig } from '../config/boot.config';
+import { bootConfig, type RootBootConfig } from '../../config/boot.config';
 
 @Global()
 @Module({
