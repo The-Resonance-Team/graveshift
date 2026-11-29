@@ -1,4 +1,4 @@
-export { appJwt, createAppAuth, GitHubAuthError } from './auth';
+export { createAppAuth, GitHubAuthError } from './auth';
 export type { AppAuthOptions, GitHubAppAuth } from './auth';
 export { assertBranchPrefix, BranchError, branchRef } from './branch';
 export type { GitHubClient, SourceEntry, TreeEntry } from './client';

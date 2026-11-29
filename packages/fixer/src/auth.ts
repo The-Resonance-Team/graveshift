@@ -1,7 +1,9 @@
-import { createPrivateKey, createSign } from 'node:crypto';
-
 import { GraveshiftError } from '@graveshift/core';
+import { createAppAuth as createOctokitAppAuth } from '@octokit/auth-app';
+import { Octokit } from '@octokit/rest';
 import { z } from 'zod';
+
+import { responseStatus } from './github-request';
 
 export class GitHubAuthError extends GraveshiftError<'GITHUB_AUTH_FAILED'> {
   constructor(message: string) {
@@ -12,18 +14,6 @@ export class GitHubAuthError extends GraveshiftError<'GITHUB_AUTH_FAILED'> {
 // R1.1: the app is installed on selected repositories only, so a repo without an installation id has no token
 export interface GitHubAppAuth {
   installationToken(repo: string): Promise<string>;
-}
-
-const b64 = (value: string | Buffer) => Buffer.from(value).toString('base64url');
-
-export function appJwt(appId: string, privateKeyPem: string, nowMs: number): string {
-  const header = b64(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const iat = Math.floor(nowMs / 1000) - 30;
-  const payload = b64(JSON.stringify({ iat, exp: iat + 9 * 60, iss: appId }));
-  const signature = createSign('RSA-SHA256')
-    .update(`${header}.${payload}`)
-    .sign(createPrivateKey(privateKeyPem));
-  return `${header}.${payload}.${b64(signature)}`;
 }
 
 const TokenResponse = z.object({ token: z.string().min(1), expires_at: z.string() });
@@ -48,42 +38,40 @@ export function createAppAuth({
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) {
     throw new GitHubAuthError('invalid installation token timeout');
   }
+  const appAuth = createOctokitAppAuth({ appId, privateKey: privateKeyPem });
   const cache = new Map<string, { token: string; expiresAt: number }>();
   const pending = new Map<string, Promise<string>>();
 
   async function requestToken(installation: number, signal: AbortSignal) {
-    const response = await fetchFn(
-      `https://api.github.com/app/installations/${installation}/access_tokens`,
-      {
-        method: 'POST',
-        signal,
-        redirect: 'error',
+    let data: unknown;
+    try {
+      const app = await appAuth({ type: 'app' });
+      const client = new Octokit({
+        request: { fetch: fetchFn, redirect: 'error', signal },
+      });
+      ({ data } = await client.rest.apps.createInstallationAccessToken({
+        installation_id: installation,
         headers: {
-          authorization: `Bearer ${appJwt(appId, privateKeyPem, now())}`,
           accept: 'application/vnd.github+json',
+          authorization: 'Bearer ' + app.token,
+          'content-type': 'application/json',
         },
-      },
-    );
-    if (signal.aborted || !response.ok || response.body === null) {
-      void response.body?.cancel().catch(() => {});
+      }));
+    } catch (error) {
+      if (error instanceof GitHubAuthError) throw error;
       signal.throwIfAborted();
-      throw new GitHubAuthError(`installation token request failed with ${response.status}`);
+      const status = responseStatus(error);
+      if (status !== undefined) {
+        throw new GitHubAuthError('installation token request failed with ' + status);
+      }
+      throw new GitHubAuthError('installation token response could not be read');
     }
-    const chunks: Uint8Array[] = [];
-    let bytes = 0;
-    await response.body.pipeTo(
-      new WritableStream<Uint8Array>({
-        write(chunk) {
-          bytes += chunk.byteLength;
-          if (bytes > 64 * 1024)
-            throw new GitHubAuthError('installation token response exceeds limit');
-          chunks.push(chunk);
-        },
-      }),
-      { signal },
-    );
-    signal.throwIfAborted();
-    const parsed = TokenResponse.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    let parsed: z.infer<typeof TokenResponse>;
+    try {
+      parsed = TokenResponse.parse(data);
+    } catch {
+      throw new GitHubAuthError('installation token response could not be read');
+    }
     const expiresAt = Date.parse(parsed.expires_at);
     if (!Number.isFinite(expiresAt) || expiresAt <= now()) {
       throw new GitHubAuthError('installation token response has an invalid expiry');

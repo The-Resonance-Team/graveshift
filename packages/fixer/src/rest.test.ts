@@ -5,7 +5,7 @@ import { createRestClient } from './rest';
 import { diagnosis, file, incident, repo, TEST_BASE_SHA } from './test-helpers';
 
 test('the REST adapter opens a draft and has no monitor or merge methods', async () => {
-  const seen: Array<{ method: string; url: string; body: unknown }> = [];
+  const seen: Array<{ method: string; url: string; body: unknown; headers: Headers }> = [];
   const fetchFn: typeof fetch = Object.assign(
     async (request: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const url = request instanceof Request ? request.url : String(request);
@@ -13,6 +13,7 @@ test('the REST adapter opens a draft and has no monitor or merge methods', async
         method: init?.method ?? 'GET',
         url,
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        headers: new Headers(init?.headers),
       });
       if (url.includes(`/git/commits/${TEST_BASE_SHA}`))
         return Response.json({ tree: { sha: 't0' } });
@@ -37,6 +38,12 @@ test('the REST adapter opens a draft and has no monitor or merge methods', async
     draft: true,
     base: 'main',
   });
+  expect(
+    seen.every((request) => request.headers.get('x-github-api-version') === '2022-11-28'),
+  ).toBe(true);
+  expect(
+    seen.every((request) => request.headers.get('accept') === 'application/vnd.github+json'),
+  ).toBe(true);
   expect(seen.some((request) => /merge/i.test(request.url) || request.method === 'PUT')).toBe(
     false,
   );
