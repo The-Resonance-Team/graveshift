@@ -12,10 +12,11 @@ import { ThrottlerModule } from '@nestjs/throttler';
 
 import { afterAll, beforeAll, beforeEach } from 'bun:test';
 
+import { authConfig } from '../../auth/auth.config';
 import { seedAuthIdentity } from '../../../test/database/auth.fixture';
 import { openTestDatabase, resetDatabase } from '../../../test/database/fixtures';
 import { TEST_CONFIG } from '../../../test/fakes/auth-test-config';
-import { CREDENTIAL_CONFIG } from '../../auth/auth.types';
+
 import { OAuthClientCredentialsStrategy } from '../../auth/oauth-client-credentials.strategy';
 import { IDENTITY_REPO, type IdentityRepo } from '../../identity/identity.types';
 import { PrismaIdentityRepo } from '../../identity/repo/identity.repo';
@@ -94,7 +95,7 @@ export async function workHttpApp(
     controllers: [WorkItemsController],
     providers: [
       OAuthClientCredentialsStrategy,
-      { provide: CREDENTIAL_CONFIG, useValue: TEST_CONFIG },
+      { provide: authConfig.KEY, useValue: TEST_CONFIG },
       { provide: IDENTITY_REPO, useValue: store },
       { provide: WorkItemRepo, useValue: repo },
       AuditedWorkCommands,

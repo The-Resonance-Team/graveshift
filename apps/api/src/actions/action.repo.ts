@@ -17,7 +17,7 @@ export class ActionRepo {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(AUDIT_SINK) private readonly audit: AuditSink,
-    @Inject(config.BOOT_CONFIG) private readonly boot: Pick<
+    @Inject(config.bootConfig.KEY) private readonly boot: Pick<
       config.RootBootConfig,
       'policy' | 'mode'
     >,

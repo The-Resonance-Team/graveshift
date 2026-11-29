@@ -9,9 +9,10 @@ import { fileURLToPath } from 'node:url';
 import type { Prisma } from '@prisma/client';
 import request from 'supertest';
 
+import { authConfig } from '../src/auth/auth.config';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.factory';
-import { CREDENTIAL_CONFIG, type AuthConfig } from '../src/auth/auth.types';
+import type { AuthConfig } from '../src/auth/auth.types';
 import { AUDIT_READER, AUDIT_SINK } from '../src/audit/audit.sink';
 import { AuditRepo } from '../src/audit/audit.repo';
 import { IDENTITY_REPO } from '../src/identity/identity.types';
@@ -77,7 +78,7 @@ export class FailingAudit extends AuditRepo {
 // test sets it before building the app and restores it after every test.
 // The suite boots through @nestjs/testing: NestFactory.create exits the process on a
 // boot error, and the boot-validation tests must catch the error instead.
-// CREDENTIAL_CONFIG is pinned so the auth config (and with it the ThrottlerGuard limit,
+// authConfig.KEY is pinned so the auth config (and with it the ThrottlerGuard limit,
 // which ThrottlerModule.forRootAsync injects) is explicit per app, as in buildAuthApp.
 // The OAuth client registry lives in the guarded database, so no env JSON is needed.
 export async function appFromConfigFile(
@@ -96,7 +97,7 @@ export async function appFromConfigFile(
     .useValue(audit)
     .overrideProvider(AUDIT_READER)
     .useValue(audit)
-    .overrideProvider(CREDENTIAL_CONFIG)
+    .overrideProvider(authConfig.KEY)
     .useValue(credentialConfig)
     .overrideProvider(IDENTITY_REPO)
     .useValue(fixture.identity)

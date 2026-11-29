@@ -1,6 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 
-import { BOOT_CONFIG, type RootBootConfig } from '../../config/boot.config';
+import { bootConfig, type RootBootConfig } from '../../config/boot.config';
 
 export const EVENTS_CONFIG = Symbol('EVENTS_CONFIG');
 
@@ -15,7 +15,7 @@ export interface EventsConfig {
   providers: [
     {
       provide: EVENTS_CONFIG,
-      inject: [BOOT_CONFIG],
+      inject: [bootConfig.KEY],
       useFactory: (config: RootBootConfig): EventsConfig => ({
         natsUrl: config.natsUrl,
         stream: config.natsStream,

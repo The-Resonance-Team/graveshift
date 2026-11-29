@@ -2,7 +2,8 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 
-import { CREDENTIAL_CONFIG, type AuthConfig } from '../auth.types';
+import { authConfig } from '../auth.config';
+import type { AuthConfig } from '../auth.types';
 import { IDENTITY_REPO, type IdentityRepo } from '../../identity/identity.types';
 import { expandScopes } from '../scopes';
 
@@ -13,7 +14,7 @@ export const OAUTH_TOKEN_TTL_SECONDS = 300;
 export class OAuthTokenService {
   constructor(
     private readonly jwt: JwtService,
-    @Inject(CREDENTIAL_CONFIG) private readonly config: AuthConfig,
+    @Inject(authConfig.KEY) private readonly config: AuthConfig,
     @Inject(IDENTITY_REPO) private readonly identity: IdentityRepo,
   ) {}
 

@@ -5,14 +5,15 @@ import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import request from 'supertest';
 
-import { CREDENTIAL_CONFIG, CREDENTIAL_REPO, EVENT_PUBLISHER } from '../../src/auth/auth.types';
+import { authConfig } from '../../src/auth/auth.config';
+import { CREDENTIAL_REPO, EVENT_PUBLISHER } from '../../src/auth/auth.types';
 import { expandScopes } from '../../src/auth/scopes';
 import { PrismaCredentialRepo } from '../../src/auth/repo/credential.repo';
 import { configureApp } from '../../src/app.factory';
 import { AppModule } from '../../src/app.module';
 import { AUDIT_READER, AUDIT_SINK } from '../../src/audit/audit.sink';
 import { AuditRepo } from '../../src/audit/audit.repo';
-import { BOOT_CONFIG } from '../../src/config/boot.config';
+import { bootConfig } from '../../src/config/boot.config';
 import { IDENTITY_REPO } from '../../src/identity/identity.types';
 import { PrismaIdentityRepo } from '../../src/identity/repo/identity.repo';
 import type { PrismaService } from '../../src/infra/prisma.service';
@@ -53,9 +54,9 @@ describe.skipIf(!dbTestEnabled)('v3 deployment HTTP with real stores', () => {
       scopes: expandScopes(['project:write', 'project:read']),
     });
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(BOOT_CONFIG)
+      .overrideProvider(bootConfig.KEY)
       .useValue(await testBootConfig())
-      .overrideProvider(CREDENTIAL_CONFIG)
+      .overrideProvider(authConfig.KEY)
       .useValue(TEST_CONFIG)
       .overrideProvider(CREDENTIAL_REPO)
       .useValue(new PrismaCredentialRepo(db, audit))

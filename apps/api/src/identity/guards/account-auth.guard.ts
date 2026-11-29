@@ -10,7 +10,8 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 
-import { CREDENTIAL_CONFIG, type AuthConfig } from '../../auth/auth.types';
+import { authConfig } from '../../auth/auth.config';
+import type { AuthConfig } from '../../auth/auth.types';
 import {
   ACCOUNT_JWT_AUDIENCE,
   ALLOW_WITHOUT_ORG,
@@ -31,7 +32,7 @@ export class AccountAuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
     private readonly reflector: Reflector,
-    @Inject(CREDENTIAL_CONFIG) private readonly config: AuthConfig,
+    @Inject(authConfig.KEY) private readonly config: AuthConfig,
     @Inject(IDENTITY_REPO) private readonly repo: IdentityRepo,
   ) {}
 

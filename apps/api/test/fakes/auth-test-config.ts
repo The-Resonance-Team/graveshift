@@ -3,7 +3,7 @@ import { loadGraveshiftConfig } from '@graveshift/config';
 
 import type { AuthConfig } from '../../src/auth/auth.types';
 import { expandScopes } from '../../src/auth/scopes';
-import { loadBootConfig } from '../../src/config/boot.config';
+import { bootConfig } from '../../src/config/boot.config';
 import { rootEnvSchema } from '../../src/config/env.schema';
 import type { OAuthClientRecord } from '../../src/identity/identity.types';
 import { ConfigService } from '@nestjs/config';
@@ -74,5 +74,5 @@ export const TEST_ROOT_ENV = {
 
 export async function testBootConfig() {
   const env = rootEnvSchema.parse(TEST_ROOT_ENV);
-  return loadBootConfig(new ConfigService(env), await loadGraveshiftConfig());
+  return bootConfig(new ConfigService(env), await loadGraveshiftConfig());
 }

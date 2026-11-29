@@ -2,7 +2,7 @@ import { Controller, Get, Inject, UseGuards } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 
 import { DEFAULT_DAEMON_GRANT, IDENTITY_REPO, type IdentityRepo } from '../identity/identity.types';
-import { BOOT_CONFIG, type RootBootConfig } from '../config/boot.config';
+import { bootConfig, type RootBootConfig } from '../config/boot.config';
 import { InternalGuard } from './internal.guard';
 
 @ApiExcludeController()
@@ -10,7 +10,7 @@ import { InternalGuard } from './internal.guard';
 @Controller('internal/config')
 export class InternalConfigController {
   constructor(
-    @Inject(BOOT_CONFIG) private readonly config: RootBootConfig,
+    @Inject(bootConfig.KEY) private readonly config: RootBootConfig,
     @Inject(IDENTITY_REPO) private readonly identity: IdentityRepo,
   ) {}
 

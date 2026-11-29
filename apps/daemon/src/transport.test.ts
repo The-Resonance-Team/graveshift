@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, test } from 'bun:test';
 import request from 'supertest';
 
-import { BOOT_CONFIG } from '../../api/src/config/boot.config';
+import { bootConfig } from '../../api/src/config/boot.config';
 import { DEFAULT_DAEMON_GRANT, IDENTITY_REPO } from '../../api/src/identity/identity.types';
 import { PrismaIdentityRepo } from '../../api/src/identity/repo/identity.repo';
 import type { PrismaService } from '../../api/src/infra/prisma.service';
@@ -133,7 +133,10 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
       providers: [
         InternalGuard,
         { provide: ProjectGrant, useValue: testProjectGrant(['12345']) },
-        { provide: BOOT_CONFIG, useValue: { ...boot, databaseUrl: 'postgresql://localhost/test' } },
+        {
+          provide: bootConfig.KEY,
+          useValue: { ...boot, databaseUrl: 'postgresql://localhost/test' },
+        },
         { provide: IDENTITY_REPO, useValue: identity },
         {
           provide: ConfigService,

@@ -13,7 +13,7 @@ import { AuditRepo } from '../../api/src/audit/audit.repo';
 import { AUDIT_READER, AUDIT_SINK } from '../../api/src/audit/audit.sink';
 import { DeployRepo } from '../../api/src/deploys/deploy.repo';
 import { DeploymentClosure } from '../../api/src/deploys/deployment-closure';
-import { BOOT_CONFIG } from '../../api/src/config/boot.config';
+import { bootConfig } from '../../api/src/config/boot.config';
 import { ProjectGrant } from '../../api/src/internal/project-grant';
 import { DaemonWorkClient } from '../../api/src/fix/daemon-work.client';
 import { HauntingController } from '../../api/src/hauntings/haunting.controller';
@@ -115,7 +115,7 @@ export async function platformHttp(
       { provide: HauntingRepo, useValue: hauntings },
       { provide: DeployRepo, useValue: deploys },
       { provide: DeploymentClosure, useValue: new DeploymentClosure(deploys) },
-      { provide: BOOT_CONFIG, useValue: { agents, policy } },
+      { provide: bootConfig.KEY, useValue: { agents, policy } },
       {
         provide: ConfigService,
         useValue: new ConfigService({

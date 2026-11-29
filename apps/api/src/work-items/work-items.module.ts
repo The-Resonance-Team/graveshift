@@ -3,7 +3,7 @@ import { WORK_COMMANDS } from '@graveshift/work';
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../audit/audit.module';
-import { BOOT_CONFIG, type RootBootConfig } from '../config/boot.config';
+import { bootConfig, type RootBootConfig } from '../config/boot.config';
 import { GRAVESHIFT_CONFIG } from '../config/config.provider';
 import { AuditedWorkCommands, WORK_COMMANDS_INNER } from '../fix/audited-work.commands';
 import { DaemonWorkClient } from '../fix/daemon-work.client';
@@ -35,7 +35,7 @@ import { WorkIngressService } from './work-ingress.service';
     { provide: WORK_COMMANDS_INNER, useExisting: DaemonWorkClient },
     {
       provide: WORK_AGENTS,
-      inject: [BOOT_CONFIG, GRAVESHIFT_CONFIG],
+      inject: [bootConfig.KEY, GRAVESHIFT_CONFIG],
       useFactory: (config: RootBootConfig, full: GraveshiftConfig) =>
         gateAutoFix(config.agents, full.fix.enabled),
     },

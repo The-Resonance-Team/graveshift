@@ -5,13 +5,14 @@ import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll } from 'bun:test';
 import request from 'supertest';
 
+import { authConfig } from '../../src/auth/auth.config';
 import { configureApp } from '../../src/app.factory';
 import { AppModule } from '../../src/app.module';
 import { AUDIT_READER, AUDIT_SINK } from '../../src/audit/audit.sink';
 import { AuditRepo } from '../../src/audit/audit.repo';
-import { CREDENTIAL_CONFIG, CREDENTIAL_REPO, EVENT_PUBLISHER } from '../../src/auth/auth.types';
+import { CREDENTIAL_REPO, EVENT_PUBLISHER } from '../../src/auth/auth.types';
 import { PrismaCredentialRepo } from '../../src/auth/repo/credential.repo';
-import { BOOT_CONFIG, type RootBootConfig } from '../../src/config/boot.config';
+import { bootConfig, type RootBootConfig } from '../../src/config/boot.config';
 import { IDENTITY_REPO } from '../../src/identity/identity.types';
 import { PrismaIdentityRepo } from '../../src/identity/repo/identity.repo';
 import type { PrismaService } from '../../src/infra/prisma.service';
@@ -67,9 +68,9 @@ export async function buildIdentityApp(
   const base = await testBootConfig();
   const boot: RootBootConfig = withRoot ? { ...base, rootAdmin: IDENTITY_ROOT } : { ...base };
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(BOOT_CONFIG)
+    .overrideProvider(bootConfig.KEY)
     .useValue(boot)
-    .overrideProvider(CREDENTIAL_CONFIG)
+    .overrideProvider(authConfig.KEY)
     .useValue(TEST_CONFIG)
     .overrideProvider(CREDENTIAL_REPO)
     .useValue(new PrismaCredentialRepo(db, audit))

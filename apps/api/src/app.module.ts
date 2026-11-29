@@ -1,22 +1,20 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
 import { HttpClientModule } from '@nestjs/http-client';
 import { ThrottlerModule } from '@nestjs/throttler';
 
+import { authConfig } from './auth/auth.config';
 import { HealthController } from './health.controller';
 import { ActionsModule } from './actions/actions.module';
 import { DeploysModule } from './deploys/deploys.module';
 import { DeployAuthModule } from './deploys/deploy-auth.module';
 import { AuditModule } from './audit/audit.module';
-import { AuthConfigModule } from './auth/auth.config.module';
-import { envSchema } from './auth/env.schema';
 import { AuthModule } from './auth/auth.module';
-import { CREDENTIAL_CONFIG, type AuthConfig } from './auth/auth.types';
+import type { AuthConfig } from './auth/auth.types';
 import { CredentialCoreModule } from './auth/credential-core.module';
 import { ThrottleKeyGenerator } from './auth/throttle-key.generator';
 import { ThrottleKeyModule } from './auth/throttle-key.module';
 import { ConfigController } from './config/config.controller';
-import { GraveshiftConfigModule, RootConfigModule } from './config/config.module';
+import { RootConfigModule } from './config/config.module';
 import { HauntingsModule } from './hauntings/hauntings.module';
 import { InternalAccessModule } from './internal/internal.module';
 import { InternalHttpModule } from './internal/internal-http.module';
@@ -33,10 +31,7 @@ import { WorkItemsModule } from './work-items/work-items.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
-    GraveshiftConfigModule,
     RootConfigModule,
-    AuthConfigModule,
     HttpClientModule.forRoot({ retry: false, timeout: 30_000 }),
     PrismaInfraModule,
     InternalAccessModule,
@@ -52,7 +47,7 @@ import { WorkItemsModule } from './work-items/work-items.module';
     ThrottleKeyModule,
     ThrottlerModule.forRootAsync({
       imports: [],
-      inject: [CREDENTIAL_CONFIG, ThrottleKeyGenerator],
+      inject: [authConfig.KEY, ThrottleKeyGenerator],
       useFactory: (config: AuthConfig, keyGenerator: ThrottleKeyGenerator) => ({
         throttlers: [{ ttl: config.eventRateTtlMs, limit: config.eventRateLimit }],
         getTracker: (request: Parameters<ThrottleKeyGenerator['track']>[0]) =>
