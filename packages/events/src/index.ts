@@ -24,7 +24,7 @@ export {
   type EnvelopeDeduplicator,
 } from './streams';
 
-export { createHttpPublisher, type HttpPublisherOptions } from './http';
+export { createHttpPublisher, type HttpPublisherOptions } from './api/http';
 
 export { createNatsPublisher, type Publisher, type PublishTarget } from './publisher';
 

@@ -4,7 +4,7 @@ import {
   GraveshiftMcpProtocolError,
   GraveshiftMcpToolError,
   GraveshiftMcpValidationError,
-} from './errors';
+} from './api/errors';
 import { FAKE_INCIDENT_ID, FAKE_SECRET, connectFakeInMemory } from './testing';
 
 /**

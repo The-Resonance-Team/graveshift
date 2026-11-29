@@ -1,6 +1,6 @@
 import { prepareEnvelope, type EventEnvelope } from '@graveshift/core';
 
-import type { Publisher } from './index';
+import type { Publisher } from '../index';
 
 export interface HttpPublisherOptions {
   /** API origin, without a trailing slash. */

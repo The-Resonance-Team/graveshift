@@ -18,7 +18,10 @@
     "lint": "bun lint --no-script --max-warnings=0 --allow-unsupported",
     "typecheck": "bun check --no-script apps/api apps/daemon/src/platform.database.test.ts apps/daemon/src/platform.fixture.ts apps/daemon/src/platform-http.fixture.ts apps/daemon/src/command-handler.test.ts apps/daemon/src/fix-audit.test.ts apps/daemon/src/observations.test.ts apps/daemon/src/observations.pending.test.ts apps/daemon/src/reads.test.ts apps/daemon/src/transport.test.ts apps/daemon/src/flow.fixture.ts apps/daemon/src/lease.test.ts apps/daemon/src/model-context.test.ts apps/daemon/src/observations-database.test.ts apps/daemon/src/publication-failure.test.ts apps/daemon/src/recovery.test.ts apps/daemon/src/work-activation.test.ts apps/daemon/src/work-flow.test.ts packages/api-contract/scripts/generate.ts --tsconfig-override apps/api/tsconfig.json && bun check --no-script && bun check --no-script -p apps/console",
     "test:check": "bun test --check --tsconfig-override apps/api/tsconfig.json --path-ignore-patterns='apps/api/test/database/**'",
-    "test": "bun test --tsconfig-override apps/api/tsconfig.json --path-ignore-patterns='apps/api/test/database/**'",
+    "test:emulate": "bun test --tsconfig-override apps/api/tsconfig.json tests/emulate",
+    "test:unit": "bun test --tsconfig-override apps/api/tsconfig.json --path-ignore-patterns='{apps/api/test/database/**,tests/emulate/**}'",
+    "check:api-clients": "bun scripts/check-api-clients.ts",
+    "test": "bun run test:emulate && bun run test:unit",
     "test:database": "bun scripts/test-database.ts",
     "generate:check": "bun run --filter @graveshift/api-contract generate:check",
     "migrate:drift:check": "bun run --filter @graveshift/api prisma:drift:check",
@@ -30,16 +33,25 @@
   },
   "devDependencies": {
     "@date-fns/tz": "1.5.0",
+    "@graveshift/actuator": "workspace:*",
     "@graveshift/config": "workspace:*",
+    "@graveshift/core": "workspace:*",
+    "@graveshift/events": "workspace:*",
+    "@graveshift/mcp-client": "workspace:*",
     "@graveshift/patch": "workspace:*",
     "@graveshift/policy": "workspace:*",
     "@graveshift/redactor": "workspace:*",
+    "@graveshift/work": "workspace:*",
+    "@nestjs/http-client": "0.0.3",
     "@types/bun": "1.4.4",
     "@types/node": "22.19.7",
     "date-fns": "4.4.0",
     "dotenv": "18.0.10",
+    "emulate": "0.15.0",
     "fast-check": "4.10.2",
     "prisma": "7.10.1",
-    "typescript": "7.0.2"
+    "reflect-metadata": "0.2.2",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
   }
 }

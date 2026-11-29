@@ -1,14 +1,11 @@
 import { DiagnosisSchema, type Diagnosis, type Incident } from '@graveshift/core';
-import { RecordedHauntingSchema, type HauntingCategory } from '@graveshift/core/recorded';
-import {
-  SharedPolicyContextSchema,
-  type SharedPolicyContext,
-} from '@graveshift/core/policy-context';
+import type { HauntingCategory } from '@graveshift/core/recorded';
+import type { SharedPolicyContext } from '@graveshift/core/policy-context';
 import type { RepoPolicy } from '@graveshift/fixer';
 import type { Policy } from '@graveshift/policy';
 import type { WorkCaller, WorkSnapshot } from '@graveshift/work';
 
-import type { PrivateApi } from './api-client';
+import type { DaemonApi } from './api/client';
 
 export interface FixContext {
   diagnosis: Diagnosis;
@@ -32,7 +29,7 @@ export class ContextFailure extends Error {
   }
 }
 
-export function contextClient(api: PrivateApi, policy: Policy, envMode?: string): ResolveContext {
+export function contextClient(api: DaemonApi, policy: Policy, envMode?: string): ResolveContext {
   return async (caller, snapshot) => {
     const checked = DiagnosisSchema.safeParse(snapshot.diagnosis);
     if (!checked.success || checked.data.id !== snapshot.item.diagnosisRef) {
@@ -50,8 +47,8 @@ export function contextClient(api: PrivateApi, policy: Policy, envMode?: string)
       diagnosisRef: diagnosis.id,
     };
     try {
-      const view = await api.post('/internal/hauntings/context', ref, RecordedHauntingSchema);
-      const facts = await api.post('/internal/context', ref, SharedPolicyContextSchema);
+      const view = await api.hauntings.getContext(ref);
+      const facts = await api.policyContext(ref);
       if (
         view.category === undefined ||
         view.incident.id !== diagnosis.incidentId ||

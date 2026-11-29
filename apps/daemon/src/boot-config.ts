@@ -3,7 +3,7 @@ import { createAdapter, createGateway, GatewayConfigSchema } from '@graveshift/g
 import { ModeSchema, PolicySchema } from '@graveshift/policy';
 import { z } from 'zod';
 
-import type { PrivateApi } from './api-client';
+import type { DaemonApi } from './api/client';
 import { gatewayAudit, type WriteAudit } from './audit';
 
 export const BootConfigSchema = z
@@ -18,8 +18,8 @@ export const BootConfigSchema = z
   .strict();
 export type BootConfig = z.infer<typeof BootConfigSchema>;
 
-export async function loadBootConfig(api: PrivateApi): Promise<BootConfig> {
-  return api.get('/internal/config', BootConfigSchema);
+export async function loadBootConfig(api: Pick<DaemonApi, 'config'>): Promise<BootConfig> {
+  return api.config();
 }
 
 export function configuredGateway(

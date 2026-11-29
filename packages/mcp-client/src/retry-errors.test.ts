@@ -10,8 +10,8 @@ import {
   GraveshiftMcpTransportError,
   GraveshiftMcpValidationError,
   toGraveshiftMcpError,
-} from './errors';
-import { MAX_RETRIES_CEILING, normalizeRetryPolicy, retryDelayMs, withRetry } from './retry';
+} from './api/errors';
+import { MAX_RETRIES_CEILING, normalizeRetryPolicy, retryDelayMs, withRetry } from './api/retry';
 
 /** SDK errors are built with the same pinned SDK the client uses. */
 function httpError(status: number): SdkHttpError {

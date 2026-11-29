@@ -2,7 +2,8 @@ import { BunRuntime, BunServices } from '@effect/platform-bun';
 import { connectEventsConsumer } from '@graveshift/events';
 import { Effect } from 'effect';
 
-import { createPrivateApi } from './api-client';
+import { createPrivateApi } from './api/transport';
+import { createDaemonApi } from './api/client';
 import { createAudit } from './audit';
 import { configuredGateway, loadBootConfig } from './boot-config';
 import { createCollectors } from './collectors';
@@ -17,7 +18,6 @@ import { createReadHandler } from './read-handler';
 import { createReadRuntime } from './reads';
 import { daemonHandler, type FetchHandler } from './routes';
 import { routingModel } from './routing-model';
-import { createWorkClient } from './work-client';
 import { createWorkCommands } from './work-flow';
 import { workActivation } from './work-activation';
 
@@ -33,11 +33,13 @@ export const program = Effect.scoped(
       () => readDaemonConfig(env),
       'Daemon transport configuration is invalid',
     );
-    const api = createPrivateApi({
-      origin: config.GRAVESHIFT_API_URL,
-      token: config.GRAVESHIFT_API_INTERNAL_TOKEN,
-      timeoutMs: config.GRAVESHIFT_API_TIMEOUT_MS,
-    });
+    const api = createDaemonApi(
+      createPrivateApi({
+        origin: config.GRAVESHIFT_API_URL,
+        token: config.GRAVESHIFT_API_INTERNAL_TOKEN,
+        timeoutMs: config.GRAVESHIFT_API_TIMEOUT_MS,
+      }),
+    );
     const boot = yield* asynchronous(
       () => loadBootConfig(api),
       'Daemon boot configuration is unavailable',
@@ -95,7 +97,7 @@ export const program = Effect.scoped(
             projectIds: boot.projectIds,
             agents: boot.agents,
             policy: boot.policy,
-            runtime: createWorkClient(api),
+            runtime: api.work,
             context: contextClient(api, boot.policy, boot.mode),
             model: routingModel(gateway),
             audit,

@@ -168,7 +168,3 @@ export const WORK_STATE_RESPONSES = {
 } as const;
 
 export type WorkStateAction = keyof typeof WORK_STATE_RESPONSES;
-
-export function workPath(id: string, action: WorkStateAction): string {
-  return `/internal/work-items/${encodeURIComponent(id)}/${action}`;
-}

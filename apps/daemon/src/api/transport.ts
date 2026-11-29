@@ -1,8 +1,8 @@
 import { WorkError, WorkErrorSchema } from '@graveshift/work';
 import type { z } from 'zod';
 
-import { HttpFailure, readJson } from './private-http';
-import { InternalOriginSchema } from './config';
+import { HttpFailure, readJson } from '../private-http';
+import { InternalOriginSchema } from '../config';
 
 export interface PrivateApi {
   get<Value>(path: string, schema: z.ZodType<Value>): Promise<Value>;

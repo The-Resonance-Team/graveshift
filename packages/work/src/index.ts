@@ -7,7 +7,6 @@ export {
   TriageBodySchema,
   TriageCommandSchema,
   WORK_COMMANDS,
-  WORK_COMMAND_PATHS,
   WorkCallerSchema,
   WorkRefSchema,
   WorkRequestSchema,
@@ -20,7 +19,6 @@ export type {
   TriageBody,
   WorkCaller,
   WorkCommands,
-  WorkCommandAction,
   WorkRequest,
 } from './commands';
 export { assertFixEligible, assertWorkOpen, assignedAgent, decideTriage } from './decisions';
@@ -84,7 +82,6 @@ export {
   SaveTriageSchema,
   TriageSaveResultSchema,
   WORK_STATE_RESPONSES,
-  workPath,
 } from './runtime';
 export type {
   ApplyAnswer,

@@ -8,6 +8,7 @@ import { at, caller } from './flow-fixtures';
 import { setupFlow } from './flow.fixture';
 import { createReadHandler } from './read-handler';
 import { createReadRuntime } from './reads';
+import { createDaemonApi } from './api/client';
 
 const token = 'private-daemon-read-token-long-enough';
 const apiToken = 'private-api-read-token-long-enough';
@@ -44,7 +45,7 @@ describe.skipIf(!dbTestEnabled)('daemon private reads over the real platform', (
     };
     let queries = 0;
     const reads = createReadRuntime({
-      api: flow.platform.api,
+      api: createDaemonApi(flow.platform.api),
       sources: [source],
       metricJobs: ['checkout'],
       metrics: {

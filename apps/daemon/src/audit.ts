@@ -2,9 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { AuditDraftSchema, type AuditDraft } from '@graveshift/core';
 import type { AuditSink } from '@graveshift/gateway';
-import { z } from 'zod';
-
-import type { PrivateApi } from './api-client';
+import type { DaemonApi } from './api/client';
 import { modelContext } from './model-context';
 
 /**
@@ -58,15 +56,11 @@ export type WriteAudit = (draft: AuditDraft, scope?: AuditScope) => Promise<void
  * authenticated scope through the API's internal endpoint, which checks the caller's grant. A
  * write with no scope is refused, so no entry can be made against a Project nobody asked for.
  */
-export function createAudit(api: PrivateApi): WriteAudit {
+export function createAudit(api: Pick<DaemonApi, 'appendAudit'>): WriteAudit {
   return async (input, explicit) => {
     const draft = AuditDraftSchema.parse(input);
     const scope = requireAuditScope(explicit);
-    const ack = await api.post(
-      '/internal/audit',
-      { projectId: scope.projectId, draft },
-      z.object({ key: z.string().min(1) }).strict(),
-    );
+    const ack = await api.appendAudit(scope.projectId, draft);
     if (ack.key !== draft.key) throw new Error('Audit acknowledgement does not match');
   };
 }

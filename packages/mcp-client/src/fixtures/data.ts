@@ -1,4 +1,4 @@
-import type { IncidentView, LimitCounters, ProposeFixResult, ServiceView } from '../schemas';
+import type { IncidentView, LimitCounters, ProposeFixResult, ServiceView } from '../api/schemas';
 
 /**
  * Fixture data for the fake MCP server. Its shapes mirror the real MCP

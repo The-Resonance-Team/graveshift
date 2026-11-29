@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createGraveshiftMcp } from './client';
-import { GraveshiftMcpToolError } from './errors';
+import { createGraveshiftMcp } from './api/client';
+import { GraveshiftMcpToolError } from './api/errors';
 import { fakeStdioTransport } from './testing';
 
 /**
