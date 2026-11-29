@@ -28,7 +28,7 @@ function jobBlocks(content: string): Map<string, string[]> {
     if (!inJobs) continue;
 
     const match = /^  ([A-Za-z0-9_-]+):\s*$/.exec(line);
-    if (match) {
+    if (match?.[1] !== undefined) {
       current = match[1];
       blocks.set(current, []);
       continue;
