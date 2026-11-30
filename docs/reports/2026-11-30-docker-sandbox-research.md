@@ -251,8 +251,10 @@ confirmed removal of the sandbox, its journal, and its disposable workspace
 after the configured short lifetime. This tests that one local failure path,
 not automatic service restart or host-reboot behavior. Verification retains a
 workspace if sandbox creation or deletion is uncertain so the supervisor can
-reconcile it; failures before a durable record is established can still leave
-an untracked temporary workspace and need a safe recovery procedure.
+reconcile it. A trusted local opener now identifies failures before journal
+creation, so verification can remove the workspace when no sandbox was started.
+Failures during journal creation remain uncertain and can still leave an
+untracked temporary workspace; they need a safe recovery procedure.
 
 Context7 returned a monthly quota error during this research. The claims above
 were checked against primary provider documentation instead.

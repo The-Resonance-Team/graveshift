@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { FixerFault } from './faults';
 import { withSandboxLock } from './sandbox-lock';
 import { removeSandboxWorkspace } from './sandbox-workspace';
+import { PreAdmissionFailure } from './verification-session';
 import type { CommandResult, SandboxRequest } from './sandbox';
 import type { VerificationSession } from './verification-session';
 
@@ -105,7 +106,7 @@ async function prepareState(input: LocalSandboxInput): Promise<void> {
     await checkState(input.state);
     if (inside(root, await realpath(input.state))) throw new Error('unsafe sandbox state');
   } catch {
-    throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox state is unavailable');
+    throw new PreAdmissionFailure('sandbox state is unavailable');
   }
 }
 
@@ -126,7 +127,7 @@ export async function openLocalSandbox(input: LocalSandboxInput): Promise<Verifi
     now < 0 ||
     !Number.isSafeInteger(now + lifetimeMs)
   ) {
-    throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox lifetime is invalid');
+    throw new PreAdmissionFailure('sandbox lifetime is invalid');
   }
   await prepareState(input);
   let record: z.infer<typeof Journal>;
@@ -139,7 +140,7 @@ export async function openLocalSandbox(input: LocalSandboxInput): Promise<Verifi
       workspace: { path: await realpath(input.root), device: rootInfo.dev, inode: rootInfo.ino },
     });
   } catch {
-    throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox workspace identity is unavailable');
+    throw new PreAdmissionFailure('sandbox workspace identity is unavailable');
   }
   try {
     const file = await open(journal, 'wx', 0o600);

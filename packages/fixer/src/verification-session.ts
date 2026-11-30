@@ -1,6 +1,13 @@
 import { FixerFault } from './faults';
 import type { CommandResult, SandboxRequest, SandboxRunner } from './sandbox';
 
+// Only a trusted opener may use this before it has recorded or started a sandbox.
+export class PreAdmissionFailure extends FixerFault {
+  constructor(message: string) {
+    super('SANDBOX_UNAVAILABLE', message);
+  }
+}
+
 export interface VerificationSession {
   readonly run: SandboxRunner;
   readonly close: () => Promise<void>;

@@ -14,7 +14,13 @@ import {
   validateSnapshot,
   type SourceSnapshot,
 } from './source';
-import { closeSession, finalizeSession, openSession, runSession } from './verification-session';
+import {
+  closeSession,
+  finalizeSession,
+  openSession,
+  PreAdmissionFailure,
+  runSession,
+} from './verification-session';
 import type { SessionOpener, VerificationSession } from './verification-session';
 import { applyPatch, assertWorkspace, createWorkspace, writeSource } from './workspace';
 
@@ -247,6 +253,7 @@ export async function verifyPatch(input: VerifyPatchInput): Promise<VerifiedPatc
       checks,
     };
   } catch (error) {
+    if (sessionOpening && !session && error instanceof PreAdmissionFailure) sessionOpening = false;
     if (error instanceof FixerFault || error instanceof PatchRejectedError) throw error;
     throw new FixerFault('CHECK_FAILED', 'patch verification could not complete');
   } finally {
