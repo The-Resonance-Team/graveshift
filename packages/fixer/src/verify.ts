@@ -14,6 +14,14 @@ import {
   validateSnapshot,
   type SourceSnapshot,
 } from './source';
+import {
+  closeSession,
+  finalizeSession,
+  openSession,
+  PreAdmissionFailure,
+  runSession,
+} from './verification-session';
+import type { SessionOpener, VerificationSession } from './verification-session';
 import { applyPatch, assertWorkspace, createWorkspace, writeSource } from './workspace';
 
 export interface VerificationConfig {
@@ -46,6 +54,8 @@ export interface VerifyPatchInput extends VerificationConfig {
   snapshot: SourceSnapshot;
   patch: Patch;
   runner?: SandboxRunner;
+  cleanupTimeoutMs?: number;
+  openSession?: SessionOpener;
 }
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -111,6 +121,13 @@ function checkConfig(input: VerificationConfig): void {
 
 export async function verifyPatch(input: VerifyPatchInput): Promise<VerifiedPatch> {
   checkConfig(input);
+  const cleanupTimeoutMs = input.cleanupTimeoutMs ?? 10_000;
+  if (!Number.isInteger(cleanupTimeoutMs) || cleanupTimeoutMs < 1 || cleanupTimeoutMs > 30_000) {
+    throw new FixerFault('CHECK_FAILED', 'sandbox cleanup timeout is invalid');
+  }
+  if (input.runner && input.openSession) {
+    throw new FixerFault('CHECK_FAILED', 'verification runner is ambiguous');
+  }
   const snapshot = structuredClone(input.snapshot);
   validateSnapshot(snapshot);
   const patch = PatchSchema.parse(input.patch);
@@ -122,11 +139,15 @@ export async function verifyPatch(input: VerifyPatchInput): Promise<VerifiedPatc
   const cwd = join(root, 'work');
   const env = sandboxEnv(root);
   const deadline = performance.now() + input.timeoutMs;
-  const runner = input.runner ?? runSandboxed;
+  let runner = input.runner ?? runSandboxed;
+  let session: VerificationSession | undefined;
+  let sessionOpening = false;
+  let verified: VerifiedPatch | undefined;
   async function run(argv: readonly string[]) {
     const remaining = Math.floor(deadline - performance.now());
     if (remaining <= 0) throw new FixerFault('CHECK_FAILED', 'verification timed out');
-    const result = await runner({ argv, cwd, root, env, timeoutMs: remaining, noNetwork: true });
+    const request = { argv, cwd, root, env, timeoutMs: remaining, noNetwork: true } as const;
+    const result = session ? await runSession(runner, request) : await runner(request);
     if (result.exitCode !== 0 || result.timedOut) {
       throw new FixerFault(
         'CHECK_FAILED',
@@ -137,6 +158,17 @@ export async function verifyPatch(input: VerifyPatchInput): Promise<VerifiedPatc
   }
   try {
     await writeSource(cwd, snapshot);
+    if (input.openSession) {
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining <= 0) throw new FixerFault('CHECK_FAILED', 'verification timed out');
+      sessionOpening = true;
+      session = await openSession(
+        input.openSession,
+        { root, cwd, timeoutMs: remaining },
+        cleanupTimeoutMs,
+      );
+      runner = session.run;
+    }
     await run(['git', 'init', '--quiet', '--template', join(root, 'template')]);
     await run(['git', 'add', '--all']);
     await run([
@@ -212,7 +244,7 @@ export async function verifyPatch(input: VerifyPatchInput): Promise<VerifiedPatc
       },
       Promise.resolve([]),
     );
-    const verified = {
+    verified = {
       patch: actual,
       snapshotHash: sourceHash(snapshot),
       patchHash: hash(actual),
@@ -220,12 +252,29 @@ export async function verifyPatch(input: VerifyPatchInput): Promise<VerifiedPatc
       changes,
       checks,
     };
-    receipts.set(verified, hash(verified));
-    return verified;
   } catch (error) {
+    if (sessionOpening && !session && error instanceof PreAdmissionFailure) sessionOpening = false;
     if (error instanceof FixerFault || error instanceof PatchRejectedError) throw error;
     throw new FixerFault('CHECK_FAILED', 'patch verification could not complete');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    let closed = false;
+    try {
+      await closeSession(session, cleanupTimeoutMs);
+      closed = true;
+      if (session && verified) await assertWorkspace(cwd, snapshot, verified.patch);
+    } finally {
+      if (!sessionOpening || (session && closed)) {
+        let removed = false;
+        try {
+          await rm(root, { recursive: true, force: true });
+          removed = true;
+        } finally {
+          if (closed && removed) await finalizeSession(session, cleanupTimeoutMs);
+        }
+      }
+    }
   }
+  if (!verified) throw new FixerFault('CHECK_FAILED', 'patch verification could not complete');
+  receipts.set(verified, hash(verified));
+  return verified;
 }

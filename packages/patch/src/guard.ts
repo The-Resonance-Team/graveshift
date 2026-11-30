@@ -1,6 +1,7 @@
 import { GraveshiftError } from '@graveshift/core';
 
-import { SHA40_PATTERN, type Patch, type RepoRules } from './schemas';
+import { SHA40_PATTERN } from './schemas';
+import type { Patch, RepoRules } from './schemas';
 
 export class PatchRejectedError extends GraveshiftError<'PATCH_REJECTED'> {
   readonly reasons: string[];
@@ -15,7 +16,7 @@ const matches = (patterns: readonly string[], path: string, caseSensitive: boole
   patterns.some((pattern) =>
     caseSensitive
       ? new Bun.Glob(pattern).match(path)
-      : new Bun.Glob(pattern.toLowerCase()).match(path.toLowerCase()),
+      : new Bun.Glob(pathKey(pattern)).match(pathKey(path)),
   );
 
 export function unsafePath(path: string): boolean {
@@ -27,6 +28,8 @@ export function unsafePath(path: string): boolean {
     path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
   );
 }
+
+export const pathKey = (path: string): string => path.normalize('NFC').toLowerCase();
 
 const contentLines = (content: string | null): number =>
   content === null ? 0 : diffStats(null, content);
@@ -68,8 +71,10 @@ export function guardPatch(patch: Patch, rules: RepoRules): void {
       reasons.push(`${file.path}: unsafe path`);
       continue;
     }
-    const key = file.path.toLowerCase();
+    const key = pathKey(file.path);
     if (seen.has(key)) reasons.push(`${file.path}: duplicate path`);
+    else if ([...seen].some((other) => other.startsWith(`${key}/`) || key.startsWith(`${other}/`)))
+      reasons.push(`${file.path}: path collides with another path`);
     seen.add(key);
     if (matches(rules.forbiddenPaths, file.path, false))
       reasons.push(`${file.path}: forbidden path`);
