@@ -8,7 +8,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { afterEach, describe, expect, test } from 'bun:test';
 import request from 'supertest';
 
-import { CREDENTIAL_CONFIG } from '../src/auth/auth.types';
+import { authConfig } from '../src/auth/auth.config';
 import { OAuthClientCredentialsStrategy } from '../src/auth/oauth-client-credentials.strategy';
 import { AUDIT_READER, AUDIT_SINK } from '../src/audit/audit.sink';
 import { AuditedWorkCommands, WORK_COMMANDS_INNER } from '../src/fix/audited-work.commands';
@@ -42,7 +42,7 @@ async function boot(options: { readonly fail?: boolean } = {}) {
       { provide: WORK_COMMANDS_INNER, useValue: adapter.commands },
       { provide: AUDIT_SINK, useValue: fixture.audit },
       { provide: AUDIT_READER, useValue: fixture.audit },
-      { provide: CREDENTIAL_CONFIG, useValue: TEST_CONFIG },
+      { provide: authConfig.KEY, useValue: TEST_CONFIG },
       { provide: IDENTITY_REPO, useValue: fixture.identity },
       { provide: ConfigService, useValue: new ConfigService(TEST_ROOT_ENV) },
       { provide: WorkItemRepo, useValue: adapter.repo },

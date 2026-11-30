@@ -8,9 +8,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { BOOT_CONFIG, type RootBootConfig } from '../../config/boot.config';
+import { authConfig } from '../../auth/auth.config';
+import { bootConfig, type RootBootConfig } from '../../config/boot.config';
 
-import { CREDENTIAL_CONFIG, type AuthConfig } from '../../auth/auth.types';
+import type { AuthConfig } from '../../auth/auth.types';
 import { expandScopes, isClientIssuableScope } from '../../auth/scopes';
 import {
   ACCOUNT_JWT_AUDIENCE,
@@ -40,8 +41,8 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 export class IdentityService {
   constructor(
     @Inject(IDENTITY_REPO) private readonly repo: IdentityRepo,
-    @Inject(CREDENTIAL_CONFIG) private readonly config: AuthConfig,
-    @Inject(BOOT_CONFIG) private readonly boot: Pick<RootBootConfig, 'rootAdmin'>,
+    @Inject(authConfig.KEY) private readonly config: AuthConfig,
+    @Inject(bootConfig.KEY) private readonly boot: Pick<RootBootConfig, 'rootAdmin'>,
     private readonly jwt: JwtService,
   ) {}
 

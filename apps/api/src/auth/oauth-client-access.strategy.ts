@@ -2,8 +2,9 @@ import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 
+import { authConfig } from './auth.config';
 import { IDENTITY_REPO, type IdentityRepo } from '../identity/identity.types';
-import { CREDENTIAL_CONFIG, type AuthConfig, type Principal } from './auth.types';
+import type { AuthConfig, Principal } from './auth.types';
 import { verifyOAuthPrincipal, type OAuthPayload } from './oauth-principal';
 import { CONFIG_EXPORT_SCOPE } from './scopes';
 
@@ -14,7 +15,7 @@ import { CONFIG_EXPORT_SCOPE } from './scopes';
 @Injectable()
 export class OAuthClientAccessStrategy extends PassportStrategy(Strategy, 'oauth-client-access') {
   constructor(
-    @Inject(CREDENTIAL_CONFIG) private readonly config: AuthConfig,
+    @Inject(authConfig.KEY) private readonly config: AuthConfig,
     @Inject(IDENTITY_REPO) private readonly identity: IdentityRepo,
   ) {
     super({

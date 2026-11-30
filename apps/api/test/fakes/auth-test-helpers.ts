@@ -4,19 +4,19 @@ import { Test } from '@nestjs/testing';
 import type { EventEnvelope } from '@graveshift/core';
 import { createInMemoryPublisher, type InMemoryPublisher } from '@graveshift/events/testing';
 
+import { authConfig } from '../../src/auth/auth.config';
 import { configureApp } from '../../src/app.factory';
 import { AppModule } from '../../src/app.module';
 import { AUDIT_READER, AUDIT_SINK } from '../../src/audit/audit.sink';
 import { DeployRepo } from '../../src/deploys/deploy.repo';
 import {
-  CREDENTIAL_CONFIG,
   CREDENTIAL_REPO,
   EVENT_PUBLISHER,
   SENTRY_CREDENTIAL_VERIFIER,
   type AuthConfig,
   type CredentialVerifier,
 } from '../../src/auth/auth.types';
-import { BOOT_CONFIG } from '../../src/config/boot.config';
+import { bootConfig } from '../../src/config/boot.config';
 import { IDENTITY_REPO } from '../../src/identity/identity.types';
 import type { PrismaService } from '../../src/infra/prisma.service';
 import type { AuthFixture } from '../database/auth.fixture';
@@ -45,9 +45,9 @@ export async function buildAuthApp(
   const config = { ...TEST_CONFIG, ...overrides };
   const boot = { ...(await testBootConfig()), auth: config };
   const builder = Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(BOOT_CONFIG)
+    .overrideProvider(bootConfig.KEY)
     .useValue(boot)
-    .overrideProvider(CREDENTIAL_CONFIG)
+    .overrideProvider(authConfig.KEY)
     .useValue(config)
     .overrideProvider(CREDENTIAL_REPO)
     .useValue(repo)

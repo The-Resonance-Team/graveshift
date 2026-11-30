@@ -27,7 +27,8 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 
-import { CREDENTIAL_CONFIG, type AuthConfig, type VerifiedCredential } from '../auth.types';
+import { authConfig } from '../auth.config';
+import type { AuthConfig, VerifiedCredential } from '../auth.types';
 import { SentryParamsDto } from '../dto/sentry-params.dto';
 import { SentryKeyGuard } from '../sentry-key.guard';
 import { SentryIngestService } from '../services/sentry-ingest.service';
@@ -38,7 +39,7 @@ interface SentryRequest {
 
 @Catch(HttpException)
 export class SentryHttpExceptionFilter implements ExceptionFilter<HttpException> {
-  constructor(@Inject(CREDENTIAL_CONFIG) private readonly config: AuthConfig) {}
+  constructor(@Inject(authConfig.KEY) private readonly config: AuthConfig) {}
 
   catch(exception: HttpException, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<{

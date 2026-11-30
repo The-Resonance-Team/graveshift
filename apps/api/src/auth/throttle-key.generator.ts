@@ -1,8 +1,9 @@
 import { type ExecutionContext, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 
+import { authConfig } from './auth.config';
 import { IDENTITY_REPO, type IdentityRepo } from '../identity/identity.types';
-import { CREDENTIAL_CONFIG, type AuthConfig, type VerifiedCredential } from './auth.types';
+import type { AuthConfig, VerifiedCredential } from './auth.types';
 import { expandScopes, MANAGEMENT_SCOPE } from './scopes';
 import { sentryKeyCandidates } from './sentry-auth';
 import { CredentialService } from './services/credential.service';
@@ -34,7 +35,7 @@ export class ThrottleKeyGenerator {
   constructor(
     private readonly jwt: JwtService,
     private readonly credentials: CredentialService,
-    @Inject(CREDENTIAL_CONFIG) private readonly config: AuthConfig,
+    @Inject(authConfig.KEY) private readonly config: AuthConfig,
     @Inject(IDENTITY_REPO) private readonly identity: IdentityRepo,
   ) {}
 

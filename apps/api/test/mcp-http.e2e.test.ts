@@ -5,9 +5,10 @@ import { parsePolicy } from '@graveshift/policy';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import request from 'supertest';
 
+import { authConfig } from '../src/auth/auth.config';
 import { configureApp } from '../src/app.factory';
 import { AppModule } from '../src/app.module';
-import { CREDENTIAL_CONFIG, CREDENTIAL_REPO } from '../src/auth/auth.types';
+import { CREDENTIAL_REPO } from '../src/auth/auth.types';
 import { IDENTITY_REPO } from '../src/identity/identity.types';
 import { InMemoryEventSource } from '../src/mcp/events/events.source';
 import { CLOSED_DEPLOYMENTS, MCP_EVENT_SOURCE } from '../src/mcp/events/events.types';
@@ -66,7 +67,7 @@ describe.skipIf(!dbTestEnabled)('POST /mcp bearer auth (e2e)', () => {
       .useValue(backend)
       .overrideProvider(MCP_POLICY)
       .useValue(policy)
-      .overrideProvider(CREDENTIAL_CONFIG)
+      .overrideProvider(authConfig.KEY)
       .useValue(TEST_CONFIG)
       .overrideProvider(CREDENTIAL_REPO)
       .useValue(fixture.repo)

@@ -7,16 +7,17 @@ import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, beforeEach } from 'bun:test';
 import request from 'supertest';
 
+import { authConfig } from '../../auth/auth.config';
 import { TEST_CONFIG, testBootConfig } from '../../../test/fakes/auth-test-config';
 import { openTestDatabase, resetDatabase } from '../../../test/database/fixtures';
 import { configureApp } from '../../app.factory';
 import { AppModule } from '../../app.module';
 import { AUDIT_READER, AUDIT_SINK } from '../../audit/audit.sink';
 import { AuditRepo } from '../../audit/audit.repo';
-import { CREDENTIAL_CONFIG, CREDENTIAL_REPO, EVENT_PUBLISHER } from '../../auth/auth.types';
+import { CREDENTIAL_REPO, EVENT_PUBLISHER } from '../../auth/auth.types';
 import { expandScopes } from '../../auth/scopes';
 import { PrismaCredentialRepo } from '../../auth/repo/credential.repo';
-import { BOOT_CONFIG } from '../../config/boot.config';
+import { bootConfig } from '../../config/boot.config';
 import { IDENTITY_REPO } from '../../identity/identity.types';
 import { PrismaIdentityRepo } from '../../identity/repo/identity.repo';
 import type { PrismaService } from '../../infra/prisma.service';
@@ -104,9 +105,9 @@ export function setupDeployDatabase(): void {
 /** Builds the real HTTP app over the guarded database. No in-memory store is used. */
 export async function buildDeployTestApp(): Promise<DeployTestContext> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(BOOT_CONFIG)
+    .overrideProvider(bootConfig.KEY)
     .useValue(await testBootConfig())
-    .overrideProvider(CREDENTIAL_CONFIG)
+    .overrideProvider(authConfig.KEY)
     .useValue(TEST_CONFIG)
     .overrideProvider(CREDENTIAL_REPO)
     .useValue(new PrismaCredentialRepo(db, audit))

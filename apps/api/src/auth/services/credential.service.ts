@@ -9,8 +9,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 
+import { authConfig } from '../auth.config';
 import {
-  CREDENTIAL_CONFIG,
   CREDENTIAL_REPO,
   type AuthConfig,
   type CredentialMetadata,
@@ -35,7 +35,7 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 export class CredentialService implements CredentialVerifier {
   constructor(
     @Inject(CREDENTIAL_REPO) private readonly repo: Pick<CredentialRepo, keyof CredentialRepo>,
-    @Inject(CREDENTIAL_CONFIG) private readonly config: AuthConfig,
+    @Inject(authConfig.KEY) private readonly config: AuthConfig,
   ) {}
 
   async issue(dto: CreateCredentialDto, principal: Principal): Promise<IssuedCredential> {

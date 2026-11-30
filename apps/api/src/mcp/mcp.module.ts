@@ -7,7 +7,7 @@ import type { Policy } from '@graveshift/policy';
 
 import { AuthModule } from '../auth/auth.module';
 import { AuditModule } from '../audit/audit.module';
-import { BOOT_CONFIG, type RootBootConfig } from '../config/boot.config';
+import { bootConfig, type RootBootConfig } from '../config/boot.config';
 import { GRAVESHIFT_CONFIG } from '../config/config.provider';
 import { DeployRepo } from '../deploys/deploy.repo';
 import { DeploysModule } from '../deploys/deploys.module';
@@ -60,7 +60,7 @@ export class McpProjectContextModule {}
     },
     {
       provide: MCP_ENV_MODE,
-      inject: [BOOT_CONFIG],
+      inject: [bootConfig.KEY],
       useFactory: (config: RootBootConfig) => config.mode,
     },
   ],

@@ -1,8 +1,9 @@
 import type { NatsPublisherHandle } from '@graveshift/events/nats';
+import type { ConfigType } from '@nestjs/config';
 
+import type { authConfig } from './auth.config';
 import type { CredentialKind } from './scopes';
 
-export const CREDENTIAL_CONFIG = Symbol('CREDENTIAL_CONFIG');
 export const CREDENTIAL_REPO = Symbol('CREDENTIAL_REPO');
 export const EVENT_PUBLISHER = Symbol('EVENT_PUBLISHER');
 export const NATS_CONNECTOR = Symbol('NATS_CONNECTOR');
@@ -11,16 +12,7 @@ export const MAX_ACTIVE_CREDENTIALS = 10;
 
 export type NatsConnector = (servers: string) => Promise<NatsPublisherHandle>;
 
-export interface AuthConfig {
-  jwtSecret: string;
-  jwtIssuer: string;
-  jwtAudience: string;
-  defaultTtlSeconds: number;
-  maxTtlSeconds: number;
-  maxEventBytes: number;
-  eventRateLimit: number;
-  eventRateTtlMs: number;
-}
+export type AuthConfig = ConfigType<typeof authConfig>;
 
 export interface CredentialRecord {
   id: string;

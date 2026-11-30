@@ -76,7 +76,11 @@ Wraith takes only Event envelopes. The pure Rule override engine remains distinc
 
 ## Config and Agents
 
-`RootConfigModule` validates environment settings once and loads Agent and policy YAML at boot. Invalid settings or unreadable YAML stop runtime startup. There is no hot reload or config write route.
+`RootConfigModule` registers `ConfigModule.forRoot` once with `apps/api/src/config/env.schema.ts`. That root schema owns environment types, required settings, defaults and cross-field checks. Empty `KEY=` values reach their schema defaults. Optional integrations such as NATS have no enabling default. The former auth-specific schema and configuration module are removed.
+
+The `boot`, `auth` and `daemonRead` DI namespaces use Nest configuration tokens and `ConfigType`-inferred factory results. Consumers inject each factory's `.KEY`. Boot composition still uses an injected `ConfigService` and the validated YAML provider: it resolves effective Agents, attaches policy and freezes the resulting snapshot. Its auth namespace returns that same frozen auth object. These dependency-aware factories use `getConfigToken`; `registerAs` load factories do not receive injected dependencies. They read parsed values without repeating validation or defaults. The daemon-read factory uses the root-validated URL and internal token.
+
+The YAML loader remains shared with non-Nest entrypoints. Invalid environment settings or unreadable YAML stop runtime startup. HTTP host and port remain owned by the YAML boot block. There is no hot reload or config write route.
 
 `resolveAgents` replaces whole Agents by name, then validates effective slugs and escalation targets. Replacement preserves order. Agent config contains an `apiKeyEnv` name, never its resolved value. `autoFix` defaults to false for each Agent assignment trigger.
 

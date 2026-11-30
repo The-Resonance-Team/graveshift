@@ -123,7 +123,7 @@ test('recovery reads a unique open draft on the exact owned head', async () => {
     { method: 'GET', url: 'https://api.github.com/repos/owner/project/git/commits/head-sha' },
     {
       method: 'GET',
-      url: 'https://api.github.com/repos/owner/project/git/ref/heads/graveshift/inc-hash-repair',
+      url: 'https://api.github.com/repos/owner/project/git/ref/heads%2Fgraveshift%2Finc-hash-repair',
     },
   ]);
   expect(await client.getExistingDraft('owner/project', branch, 'base-sha')).toBeUndefined();

@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import request from 'supertest';
 
 import { WORK_COMMANDS } from '@graveshift/work';
-import { CREDENTIAL_CONFIG } from '../src/auth/auth.types';
+
+import { authConfig } from '../src/auth/auth.config';
 import { OAuthClientCredentialsStrategy } from '../src/auth/oauth-client-credentials.strategy';
 import { AUDIT_READER, AUDIT_SINK } from '../src/audit/audit.sink';
 import { AuditedWorkCommands, WORK_COMMANDS_INNER } from '../src/fix/audited-work.commands';
@@ -48,7 +49,7 @@ describe.skipIf(!dbTestEnabled)('Work-item read scope', () => {
       controllers: [WorkItemsController],
       providers: [
         OAuthClientCredentialsStrategy,
-        { provide: CREDENTIAL_CONFIG, useValue: TEST_CONFIG },
+        { provide: authConfig.KEY, useValue: TEST_CONFIG },
         { provide: IDENTITY_REPO, useValue: fixture.identity },
         { provide: WorkItemRepo, useValue: adapter.repo },
         AuditedWorkCommands,

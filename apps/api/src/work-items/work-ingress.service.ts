@@ -1,7 +1,7 @@
 import { WorkError, type CreatedWorkResult, type FromHaunting } from '@graveshift/work';
 import { Inject, Injectable } from '@nestjs/common';
 
-import { BOOT_CONFIG, type RootBootConfig } from '../config/boot.config';
+import { bootConfig, type RootBootConfig } from '../config/boot.config';
 import { HauntingRepo } from '../hauntings/haunting.repo';
 import { ProjectGrant } from '../internal/project-grant';
 import { workFromHaunting } from './work-haunting.mapper';
@@ -13,7 +13,7 @@ export class WorkIngressService {
     private readonly hauntings: HauntingRepo,
     private readonly work: WorkItemRepo,
     private readonly grant: ProjectGrant,
-    @Inject(BOOT_CONFIG) private readonly config: Pick<RootBootConfig, 'agents'>,
+    @Inject(bootConfig.KEY) private readonly config: Pick<RootBootConfig, 'agents'>,
   ) {}
 
   async fromHaunting(input: FromHaunting): Promise<CreatedWorkResult> {

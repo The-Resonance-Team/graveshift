@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { HttpClientModule } from '@nestjs/http-client';
 
-import { BOOT_CONFIG, type RootBootConfig } from '../config/boot.config';
+import { bootConfig, type RootBootConfig } from '../config/boot.config';
 
 @Global()
 @Module({
@@ -9,7 +9,7 @@ import { BOOT_CONFIG, type RootBootConfig } from '../config/boot.config';
     HttpClientModule.registerAsync({
       name: 'daemon',
       imports: [],
-      inject: [BOOT_CONFIG],
+      inject: [bootConfig.KEY],
       useFactory: (config: RootBootConfig) => ({
         baseUrl: config.daemonUrl,
         headers: { authorization: `Bearer ${config.daemonInternalToken}` },
