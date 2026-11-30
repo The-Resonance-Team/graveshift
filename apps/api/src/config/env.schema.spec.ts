@@ -18,6 +18,49 @@ const base = {
 };
 
 describe('boot env config', () => {
+  test('GitHub user authorization is disabled unless all HTTPS settings are present', () => {
+    expect(rootEnvSchema.safeParse(base).success).toBe(true);
+    const github = {
+      GRAVESHIFT_GITHUB_CLIENT_ID: 'test-client',
+      GRAVESHIFT_GITHUB_CLIENT_SECRET: 'test-secret',
+      GRAVESHIFT_GITHUB_CALLBACK_URL: 'https://test.example/api/github/callback',
+    };
+    expect(rootEnvSchema.safeParse({ ...base, ...github }).success).toBe(true);
+    expect(
+      rootEnvSchema.safeParse({
+        ...base,
+        GRAVESHIFT_GITHUB_CLIENT_ID: github.GRAVESHIFT_GITHUB_CLIENT_ID,
+      }).success,
+    ).toBe(false);
+    for (const callback of [
+      'http://test.example/api/github/callback',
+      'https://test.example/other',
+      'https://test.example/api/github/callback?next=elsewhere',
+    ]) {
+      expect(
+        rootEnvSchema.safeParse({ ...base, ...github, GRAVESHIFT_GITHUB_CALLBACK_URL: callback })
+          .success,
+      ).toBe(false);
+    }
+  });
+  test('GitHub App credentials are optional together and the webhook secret is strong', () => {
+    expect(rootEnvSchema.safeParse(base).success).toBe(true);
+    expect(rootEnvSchema.safeParse({ ...base, GRAVESHIFT_GITHUB_APP_ID: '123' }).success).toBe(
+      false,
+    );
+    expect(
+      rootEnvSchema.safeParse({
+        ...base,
+        GRAVESHIFT_GITHUB_APP_ID: '123',
+        GRAVESHIFT_GITHUB_PRIVATE_KEY: 'fixture-key',
+        GRAVESHIFT_GITHUB_WEBHOOK_SECRET: 'x'.repeat(32),
+      }).success,
+    ).toBe(true);
+    expect(
+      rootEnvSchema.safeParse({ ...base, GRAVESHIFT_GITHUB_WEBHOOK_SECRET: 'short' }).success,
+    ).toBe(false);
+  });
+
   test('fails in development when the JWT secret is unset', () => {
     const result = rootEnvSchema.safeParse({ ...base, GRAVESHIFT_OAUTH_JWT_SECRET: undefined });
     expect(result.success).toBe(false);

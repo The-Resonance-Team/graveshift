@@ -71,6 +71,7 @@ export class WorkItemRepo {
   async createFromHaunting(
     input: FromHaunting,
     prepared: HauntingWork,
+    onCreated?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<CreatedWorkResult> {
     await this.project(input.projectId);
     const id = hauntingWorkId(input.projectId, input.incidentId);
@@ -91,7 +92,7 @@ export class WorkItemRepo {
         skipDuplicates: true,
       });
       const current = await loadWork(tx, { projectId: input.projectId, id });
-      if (created.count !== 0)
+      if (created.count !== 0) {
         await this.audit.appendInTx(tx, input.projectId, {
           key: `work:created:${id}`,
           actor: 'wraith',
@@ -99,6 +100,8 @@ export class WorkItemRepo {
           incidentId: input.incidentId,
           payload: { workItemId: id, eventId: input.eventId },
         });
+        await onCreated?.(tx);
+      }
       return { item: current.item, created: created.count !== 0 };
     });
   }
@@ -188,8 +191,15 @@ export class WorkItemRepo {
     caller,
     id,
     input,
-  }: WorkStateCall<RecordPublication>): Promise<WorkSnapshot> {
-    const snapshot = await this.change(caller, (tx) => recordPublication(tx, caller, id, input));
+    onRecorded,
+  }: WorkStateCall<RecordPublication> & {
+    onRecorded?: (tx: Prisma.TransactionClient) => Promise<void>;
+  }): Promise<WorkSnapshot> {
+    const snapshot = await this.change(caller, async (tx) => {
+      const saved = await recordPublication(tx, caller, id, input);
+      await onRecorded?.(tx);
+      return saved;
+    });
     // The pre-effect intent is audited. Retain the known remote result before this later handoff.
     await this.audit.append(
       caller.projectId,

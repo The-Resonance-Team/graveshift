@@ -27,6 +27,23 @@ import {
 export class PrismaIdentityRepo implements IdentityRepo {
   constructor(private readonly db: PrismaService) {}
 
+  async lockMemberProject(
+    tx: Prisma.TransactionClient,
+    accountId: string,
+    projectId: string,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw<Array<{ projectId: string }>>`
+      SELECT p.project_id AS "projectId"
+      FROM projects p
+      JOIN memberships m ON m.org_id = p.org_id
+      JOIN accounts a ON a.id = m.account_id
+      WHERE p.project_id = ${projectId} AND a.id = ${accountId}
+        AND a.must_change_password = false
+      FOR SHARE OF p, m, a
+    `;
+    return rows.length === 1;
+  }
+
   async countAccounts(): Promise<number> {
     return this.db.account.count();
   }
@@ -178,6 +195,14 @@ export class PrismaIdentityRepo implements IdentityRepo {
       orgId: row.orgId,
       role: row.role,
     }));
+  }
+
+  async listOrganizations(accountId: string): Promise<OrganizationRecord[]> {
+    const rows = await this.db.organization.findMany({
+      where: { memberships: { some: { accountId } } },
+      orderBy: { name: 'asc' },
+    });
+    return rows.map(toOrganization);
   }
 
   async addProject(input: {

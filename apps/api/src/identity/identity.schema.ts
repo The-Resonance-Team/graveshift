@@ -22,6 +22,8 @@ export const organizationSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 
+export const organizationListSchema = z.array(organizationSchema);
+
 export const projectSchema = z.object({
   projectId: z.string(),
   orgId: z.string(),

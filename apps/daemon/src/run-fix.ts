@@ -23,6 +23,7 @@ import { FixExecutionError, type FixExecutor } from './execution';
 import { ContextFailure, type ResolveContext } from './fix-context';
 import { publishFix } from './publication';
 import type { RecoverFix } from './recovery';
+import type { ResolveRepository } from './repository-access';
 import { withModelContext } from './model-context';
 import { withAttemptLease } from './attempt-lifetime';
 
@@ -31,6 +32,7 @@ export interface FixOptions {
   runtime: WorkRuntime;
   policy: Policy;
   context: ResolveContext;
+  repositories: ResolveRepository;
   model: RoutingModel;
   audit: WriteAudit;
   execute: FixExecutor;

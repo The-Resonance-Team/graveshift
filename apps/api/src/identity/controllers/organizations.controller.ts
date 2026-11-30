@@ -20,6 +20,7 @@ import {
 import { AccountAuthGuard } from '../guards/account-auth.guard';
 import {
   oauthClientSchema,
+  organizationListSchema,
   organizationSchema,
   projectListSchema,
   projectSchema,
@@ -41,6 +42,15 @@ export class OrganizationsController {
   })
   async create(@RequestAccountId() accountId: string, @Body() dto: CreateOrganizationDto) {
     return this.identity.createOrganization(accountId, dto);
+  }
+
+  @Get()
+  @ApiOkResponse({
+    description: 'The Organizations that contain the caller Account.',
+    standardSchema: organizationListSchema,
+  })
+  async list(@RequestAccountId() accountId: string) {
+    return this.identity.listOrganizations(accountId);
   }
 
   @Get(':orgId/projects')

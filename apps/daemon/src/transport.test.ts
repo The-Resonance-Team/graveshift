@@ -194,6 +194,41 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
     ]);
   });
 
+  test('a stored Project link selects the repository and lost access stops selection', async () => {
+    const { db, platform } = await make();
+    const org = await db.organization.create({ data: { name: 'Links', slug: 'links' } });
+    await db.project.create({
+      data: { projectId: caller.projectId, orgId: org.id, name: 'Links', slug: 'links' },
+    });
+    const repository = await db.githubRepository.create({
+      data: {
+        projectId: caller.projectId,
+        githubId: '12345',
+        installationId: '98765',
+        fullName: 'team/grave',
+        private: true,
+        accessible: true,
+      },
+    });
+    await db.githubServiceLink.create({
+      data: { projectId: caller.projectId, service: 'checkout', repositoryId: repository.id },
+    });
+    await platform.seedHaunting();
+    const global = {
+      ...policy,
+      github: { repos: policy.github.repos.map(({ projectIds: _projectIds, ...repo }) => repo) },
+    };
+    const snapshot = { item: item(), version: 1, diagnosis };
+    const result = await contextClient(createDaemonApi(platform.api), global)(caller, snapshot);
+    expect(result.repo.repo).toBe('team/grave');
+    expect(result.installationId).toBe(98765);
+    await db.githubRepository.update({ where: { id: repository.id }, data: { accessible: false } });
+    await expect(
+      contextClient(createDaemonApi(platform.api), global)(caller, snapshot),
+    ).rejects.toMatchObject({ failure: 'invalid_context' });
+    expect(await db.githubServiceLink.count()).toBe(1);
+  });
+
   test('context maps the real Grave and rejects invalid or unavailable facts', async () => {
     const { db, platform } = await make();
     await platform.seedHaunting();

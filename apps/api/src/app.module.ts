@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 
 import { authConfig } from './auth/auth.config';
 import { HealthController } from './health.controller';
+import { GithubModule } from './github/github.module';
 import { ActionsModule } from './actions/actions.module';
 import { DeploysModule } from './deploys/deploys.module';
 import { DeployAuthModule } from './deploys/deploy-auth.module';
@@ -37,6 +38,7 @@ import { WorkItemsModule } from './work-items/work-items.module';
     InternalAccessModule,
     InternalHttpModule,
     IdentityModule,
+    GithubModule,
     DeployAuthModule,
     DeploysModule,
     AuditModule,

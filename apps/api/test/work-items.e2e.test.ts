@@ -17,17 +17,17 @@ import { InternalGuard } from '../src/internal/internal.guard';
 import { InternalWorkController } from '../src/work-items/controllers/internal-work.controller';
 import { WorkItemsController } from '../src/work-items/controllers/work-items.controller';
 import { WorkItemRepo } from '../src/work-items/work-item.repo';
+import { noGithubSync } from '../src/github/testing/github-sync.fixture';
+import { GithubSyncService } from '../src/github/services/github-sync.service';
 import { setupWorkHttpDatabase } from '../src/work-items/testing/work-http.fixture';
 import { dbTestEnabled } from './database/fixtures';
 import { TEST_CONFIG, TEST_ROOT_ENV } from './fakes/auth-test-config';
 import { fakeWorkApi } from './fakes/fake-fix-deps';
-
 describe.skipIf(!dbTestEnabled)('Work item HTTP boundary', () => {
   const fixture = setupWorkHttpDatabase();
   let app: INestApplication;
   let adapter: ReturnType<typeof fakeWorkApi>;
   let token: string;
-
   async function start(options: Parameters<typeof fakeWorkApi>[2] = {}) {
     adapter = fakeWorkApi(fixture.db, fixture.audit, { projectId: '12345', ...options });
     const moduleRef = await Test.createTestingModule({
@@ -44,6 +44,7 @@ describe.skipIf(!dbTestEnabled)('Work item HTTP boundary', () => {
         { provide: IDENTITY_REPO, useValue: fixture.identity },
         { provide: ConfigService, useValue: new ConfigService(TEST_ROOT_ENV) },
         { provide: WorkItemRepo, useValue: adapter.repo },
+        { provide: GithubSyncService, useValue: noGithubSync },
         AuditedWorkCommands,
         { provide: WORK_COMMANDS, useExisting: AuditedWorkCommands },
         { provide: WORK_COMMANDS_INNER, useValue: adapter.commands },
@@ -75,7 +76,6 @@ describe.skipIf(!dbTestEnabled)('Work item HTTP boundary', () => {
       },
     );
   }
-
   beforeEach(async () => start());
   afterEach(async () => app.close());
   test('requires a management token and uses its project for reads', async () => {

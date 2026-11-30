@@ -8,6 +8,7 @@ import { GRAVESHIFT_CONFIG } from '../config/config.provider';
 import { AuditedWorkCommands, WORK_COMMANDS_INNER } from '../fix/audited-work.commands';
 import { DaemonWorkClient } from '../api/daemon/work.client';
 import { HauntingsModule } from '../hauntings/hauntings.module';
+import { GithubModule } from '../github/github.module';
 import { InternalWorkController } from './controllers/internal-work.controller';
 import { WorkIngressController } from './controllers/work-ingress.controller';
 import { WorkItemsController } from './controllers/work-items.controller';
@@ -21,7 +22,7 @@ import { WorkItemRepo } from './work-item.repo';
 import { WorkIngressService } from './work-ingress.service';
 
 @Module({
-  imports: [AuditModule, HauntingsModule],
+  imports: [AuditModule, HauntingsModule, GithubModule],
   controllers: [WorkItemsController, WorkIngressController, InternalWorkController],
   providers: [
     WorkItemRepo,

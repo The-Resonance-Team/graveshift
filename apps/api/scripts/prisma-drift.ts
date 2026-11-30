@@ -8,6 +8,8 @@ const IDENTITY_REWRITE_BLOCK =
   /-- BEGIN unmanaged identity data rewrite[\s\S]*?-- END unmanaged identity data rewrite\./;
 const V3_DEPLOY_BLOCK =
   /-- BEGIN unmanaged v3 deploy enforcement[\s\S]*?-- END unmanaged v3 deploy enforcement\./;
+const GITHUB_CONFIRM_BLOCK =
+  /-- BEGIN unmanaged GitHub issue confirmation enforcement\.[\s\S]*?-- END unmanaged GitHub issue confirmation enforcement\./;
 const AUDIT_FUNCTION =
   /CREATE FUNCTION\s+([A-Za-z0-9_]+)\s*\(\s*\)\s+RETURNS\s+trigger[\s\S]*?AS\s+\$\$([\s\S]*?)\$\$/;
 const TRIGGER =
@@ -23,7 +25,24 @@ const EXPECTED_TRIGGERS = [
 
 /** Strips unmanaged blocks before generated SQL is compared with migration SQL. */
 const stripUnmanagedBlocks = (sql: string): string =>
-  sql.replace(AUDIT_BLOCK, '').replace(IDENTITY_REWRITE_BLOCK, '').replace(V3_DEPLOY_BLOCK, '');
+  sql
+    .replace(AUDIT_BLOCK, '')
+    .replace(IDENTITY_REWRITE_BLOCK, '')
+    .replace(V3_DEPLOY_BLOCK, '')
+    .replace(GITHUB_CONFIRM_BLOCK, '');
+
+/** Prisma does not express the public repository confirmation CHECK. */
+export function githubConfirmationViolations(sql: string): string[] {
+  const block = GITHUB_CONFIRM_BLOCK.exec(sql)?.[0];
+  if (
+    block === undefined ||
+    !/ALTER TABLE "github_repositories" ADD CONSTRAINT "github_auto_issues_public_confirmed" CHECK \(NOT "auto_issues" OR "private" OR "public_confirmed"\);/.test(
+      block,
+    )
+  )
+    return ['GitHub public repository confirmation CHECK is missing'];
+  return [];
+}
 
 export const normalize = (sql: string): string =>
   stripUnmanagedBlocks(sql)

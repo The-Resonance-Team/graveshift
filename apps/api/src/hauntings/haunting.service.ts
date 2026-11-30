@@ -21,6 +21,7 @@ import type {
 } from './dto/haunting.dto';
 import { HauntingConflict } from './haunting.errors';
 import { HauntingRepo } from './haunting.repo';
+import { GithubSyncService } from '../github/services/github-sync.service';
 
 @Injectable()
 export class HauntingService {
@@ -28,6 +29,7 @@ export class HauntingService {
     private readonly repo: HauntingRepo,
     private readonly closure: DeploymentClosure,
     private readonly grant: ProjectGrant,
+    private readonly github: GithubSyncService,
   ) {}
 
   private async authorize(input: HauntingProjectDto): Promise<void> {
@@ -43,6 +45,13 @@ export class HauntingService {
         input.view,
         input.environment,
       );
+      if (view.incident.state === 'resolved' || view.incident.state === 'open')
+        await this.github.setDesiredState(
+          input.projectId,
+          view.incident.id,
+          view.incident.state === 'resolved' ? 'closed' : 'open',
+        );
+      this.github.kick();
       await this.closure.apply(view, {
         projectId: input.projectId,
         ...(input.environment === undefined ? {} : { environment: input.environment }),

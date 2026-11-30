@@ -28,6 +28,7 @@ import {
 import { WorkItemParamsDto } from '../dto/work-item-params.dto';
 import { WorkErrorFilter } from '../work-error.filter';
 import { WorkItemRepo } from '../work-item.repo';
+import { GithubSyncService } from '../../github/services/github-sync.service';
 
 interface JsonReply {
   status(code: number): JsonReply;
@@ -39,7 +40,10 @@ interface JsonReply {
 @UseFilters(WorkErrorFilter)
 @Controller('internal/work-items')
 export class InternalWorkController {
-  constructor(private readonly work: WorkItemRepo) {}
+  constructor(
+    private readonly work: WorkItemRepo,
+    private readonly github: GithubSyncService,
+  ) {}
 
   @Post(':id/read')
   @HttpCode(200)
@@ -92,8 +96,16 @@ export class InternalWorkController {
 
   @Post(':id/record-publication')
   @HttpCode(200)
-  recordPublication(@Param() params: WorkItemParamsDto, @Body() body: RecordPublicationDto) {
-    return this.work.recordPublication({ caller: body.caller, id: params.id, input: body.input });
+  async recordPublication(@Param() params: WorkItemParamsDto, @Body() body: RecordPublicationDto) {
+    const snapshot = await this.work.recordPublication({
+      caller: body.caller,
+      id: params.id,
+      input: body.input,
+      onRecorded: (tx) =>
+        this.github.recordPrInTx(tx, body.caller.projectId, params.id, body.input.pr),
+    });
+    this.github.kick();
+    return snapshot;
   }
 
   @Post(':id/finish')

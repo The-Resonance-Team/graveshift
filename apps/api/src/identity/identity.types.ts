@@ -1,4 +1,4 @@
-import type { MembershipRole } from '../generated/prisma/client';
+import type { MembershipRole, Prisma } from '@prisma/client';
 
 export const IDENTITY_REPO = Symbol('IDENTITY_REPO');
 export const ACCOUNT_AUTH = Symbol('ACCOUNT_AUTH');
@@ -79,6 +79,12 @@ export interface AccountPrincipal {
 
 /** Account, Organization, Membership, Project and stored grants in one seam. */
 export interface IdentityRepo {
+  /** Lock the Account, Membership and Project until a tenant-owned transaction commits. */
+  lockMemberProject(
+    tx: Prisma.TransactionClient,
+    accountId: string,
+    projectId: string,
+  ): Promise<boolean>;
   countAccounts(): Promise<number>;
   /** Seeds the root Account, Organization, owner Membership and grant atomically. */
   bootstrapRoot(input: {
@@ -108,6 +114,7 @@ export interface IdentityRepo {
   addMemberToOrg(accountId: string, orgId: string, role: MembershipRole): Promise<void>;
   hasMembership(accountId: string, orgId: string): Promise<boolean>;
   listMemberships(accountId: string): Promise<MembershipRecord[]>;
+  listOrganizations(accountId: string): Promise<OrganizationRecord[]>;
   addProject(input: {
     projectId: string;
     orgId: string;
