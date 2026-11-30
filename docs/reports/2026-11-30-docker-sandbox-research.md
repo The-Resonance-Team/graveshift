@@ -305,4 +305,8 @@ usage accounting, broker deployment and App provisioning, and cloud SDK and
 workload validation. Pattern-based redaction is not proof that all secrets are
 removed. Uncertain opening still preserves the disposable workspace because a
 late sandbox may have been created; a trusted opener may release it only when
-failure occurred before any sandbox could be started.
+failure occurred before any sandbox could be started. A competing journal now
+fails as a pre-admission condition, so verification can remove that attempt's
+untracked workspace. A failure while writing or syncing the journal remains
+uncertain and preserves the workspace. The local opener does not delete the
+workspace itself.

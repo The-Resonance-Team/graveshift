@@ -1,10 +1,11 @@
-import { chmod, mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { access, chmod, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, test } from 'bun:test';
 
 import { openLocalSandbox, recoverLocalSandbox } from './local-sandbox';
+import { PreAdmissionFailure } from './verification-session';
 
 test('rejects journal storage under a directory writable by other users', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'graveshift-lifecycle-'));
@@ -96,6 +97,34 @@ test('recovery refuses state whose parent is no longer private', async () => {
     expect(running.size).toBe(1);
     await chmod(parent, 0o700);
     await session.close();
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+test('an existing admission record fails before sandbox creation', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'graveshift-lifecycle-'));
+  const root = join(parent, 'fixer-fixture');
+  const cwd = join(root, 'work');
+  const state = join(parent, 'state');
+  await mkdir(cwd, { recursive: true });
+  let created = false;
+  const client = {
+    create: async () => {
+      created = true;
+    },
+    remove: async () => {},
+    exists: async () => false,
+    exec: async () => ({ exitCode: 0, stdout: '', timedOut: false }),
+  };
+  try {
+    await mkdir(state, { mode: 0o700 });
+    await writeFile(join(state, 'active.json'), '{"version":1}');
+    await expect(
+      openLocalSandbox({ state, root, cwd, timeoutMs: 1000, client }),
+    ).rejects.toBeInstanceOf(PreAdmissionFailure);
+    expect(created).toBe(false);
+    await access(root);
   } finally {
     await rm(parent, { recursive: true, force: true });
   }

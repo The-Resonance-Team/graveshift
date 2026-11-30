@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, open, readFile, realpath, unlink } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, unlink } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { z } from 'zod';
 
 import { FixerFault } from './faults';
+import { createLocalAdmission, syncDirectory, writeLocalJournal } from './local-journal';
 import { withSandboxLock } from './sandbox-lock';
 import { removeSandboxWorkspace } from './sandbox-workspace';
 import { PreAdmissionFailure } from './verification-session';
@@ -46,15 +47,6 @@ const Journal = z
       .strict(),
   })
   .strict();
-
-async function syncDirectory(path: string): Promise<void> {
-  const directory = await open(path, 'r');
-  try {
-    await directory.sync();
-  } finally {
-    await directory.close();
-  }
-}
 
 function inside(root: string, path: string): boolean {
   const local = relative(root, path);
@@ -142,29 +134,11 @@ export async function openLocalSandbox(input: LocalSandboxInput): Promise<Verifi
   } catch {
     throw new PreAdmissionFailure('sandbox workspace identity is unavailable');
   }
-  try {
-    const file = await open(journal, 'wx', 0o600);
-    try {
-      await file.writeFile(JSON.stringify(record));
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    await syncDirectory(input.state);
-  } catch {
-    throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox admission is unavailable');
-  }
+  await createLocalAdmission(input.state, journal, record);
 
   try {
     await input.client.create(name, input.root, input.timeoutMs);
-    const file = await open(ready, 'wx', 0o600);
-    try {
-      await file.writeFile(name);
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    await syncDirectory(input.state);
+    await writeLocalJournal(input.state, ready, name);
   } catch {
     // A failed create may still complete remotely; retain its journal entry.
     try {
