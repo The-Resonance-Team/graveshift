@@ -4,7 +4,12 @@ import { z } from 'zod';
 
 import { RequestAccountId } from '../../identity/controllers/account.controller';
 import { AccountAuthGuard } from '../../identity/guards/account-auth.guard';
-import { GithubCallbackDto, GithubConnectDto, GithubIssueSettingsDto } from '../github.dto';
+import {
+  GithubCallbackDto,
+  GithubConnectDto,
+  GithubIssueSettingsDto,
+  GithubRepositoryListDto,
+} from '../github.dto';
 import { GithubConnectService } from '../services/github-connect.service';
 import { GithubSyncService } from '../services/github-sync.service';
 
@@ -27,6 +32,32 @@ export class GithubConnectController {
   })
   start(@RequestAccountId() accountId: string, @Body() input: GithubConnectDto) {
     return this.github.start(accountId, input);
+  }
+
+  @Get('repositories')
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(AccountAuthGuard)
+  @ApiBearerAuth()
+  @ApiOkResponse({
+    description: 'The repository links and issue settings for one Project.',
+    standardSchema: z.array(
+      z.object({
+        service: z.string(),
+        repository: z.object({
+          id: z.string(),
+          githubId: z.string(),
+          installationId: z.string(),
+          fullName: z.string(),
+          private: z.boolean(),
+          accessible: z.boolean(),
+          autoIssues: z.boolean(),
+          publicConfirmed: z.boolean(),
+        }),
+      }),
+    ),
+  })
+  repositories(@RequestAccountId() accountId: string, @Query() input: GithubRepositoryListDto) {
+    return this.github.listRepositories(accountId, input.projectId);
   }
 
   @Post('issue-settings')

@@ -58,6 +58,11 @@ export class GithubConnectService {
     return { authorizationUrl: url.toString() };
   }
 
+  async listRepositories(accountId: string, projectId: string) {
+    await this.assertMember(accountId, projectId);
+    return this.repo.listForProject(projectId);
+  }
+
   async finish(input: GithubCallbackDto): Promise<{ connected: true }> {
     if (input.iss !== undefined && input.iss !== GITHUB_OAUTH_ISSUER)
       throw new ForbiddenException('GitHub authorization issuer is invalid');

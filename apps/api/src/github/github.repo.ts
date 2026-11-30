@@ -25,6 +25,30 @@ export class GithubRepo {
     @Inject(AUDIT_SINK) private readonly audit: AuditSink,
   ) {}
 
+  /** List every service mapping for one Project, including lost access. */
+  async listForProject(projectId: string) {
+    const links = await this.db.githubServiceLink.findMany({
+      where: { projectId },
+      orderBy: { service: 'asc' },
+      select: {
+        service: true,
+        repository: {
+          select: {
+            id: true,
+            githubId: true,
+            installationId: true,
+            fullName: true,
+            private: true,
+            accessible: true,
+            autoIssues: true,
+            publicConfirmed: true,
+          },
+        },
+      },
+    });
+    return links.map(({ service, repository }) => ({ service, repository }));
+  }
+
   /** Return the Project's service mapping, including lost access, so callers fail closed. */
   async forService(projectId: string, service: string) {
     const link = await this.db.githubServiceLink.findFirst({

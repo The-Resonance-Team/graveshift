@@ -23,6 +23,12 @@ export class GithubRepositoryDto {
   service!: string;
 }
 
+export class GithubRepositoryListDto {
+  @ApiProperty({ pattern: '^[0-9]{1,20}$' })
+  @Matches(/^[0-9]{1,20}$/)
+  projectId!: string;
+}
+
 export class GithubConnectDto {
   @ApiProperty({ pattern: '^[0-9]{1,20}$' })
   @Matches(/^[0-9]{1,20}$/)

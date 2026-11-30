@@ -100,6 +100,54 @@ describe.skipIf(!dbTestEnabled)('GitHub Account authorization over HTTP', () => 
     else await db?.onModuleDestroy();
   });
 
+  test('lists Project repository links with settings and rejects foreign or malformed requests', async () => {
+    await request(app.getHttpServer()).get('/api/github/repositories?projectId=1001').expect(401);
+    await request(app.getHttpServer())
+      .get('/api/github/repositories?projectId=foreign')
+      .set('authorization', `Bearer ${token}`)
+      .expect(422);
+    await request(app.getHttpServer())
+      .get('/api/github/repositories?projectId=9999')
+      .set('authorization', `Bearer ${token}`)
+      .expect(403);
+
+    const repository = await db.githubRepository.create({
+      data: {
+        projectId: '1001',
+        githubId: '12345',
+        installationId: '98765',
+        fullName: 'example/repo',
+        private: false,
+        accessible: false,
+        autoIssues: true,
+        publicConfirmed: true,
+      },
+    });
+    await db.githubServiceLink.create({
+      data: { projectId: '1001', service: 'api', repositoryId: repository.id },
+    });
+    const response = await request(app.getHttpServer())
+      .get('/api/github/repositories?projectId=1001')
+      .set('authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual([
+      {
+        service: 'api',
+        repository: {
+          id: repository.id,
+          githubId: '12345',
+          installationId: '98765',
+          fullName: 'example/repo',
+          private: false,
+          accessible: false,
+          autoIssues: true,
+          publicConfirmed: true,
+        },
+      },
+    ]);
+  });
+
   test('requires an Account and rejects a foreign Project before starting', async () => {
     await request(app.getHttpServer()).post('/api/github/connect').send(body).expect(401);
     await request(app.getHttpServer())

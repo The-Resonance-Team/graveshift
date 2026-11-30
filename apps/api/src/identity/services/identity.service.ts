@@ -158,6 +158,11 @@ export class IdentityService {
     }
   }
 
+  async listOrganizations(accountId: string) {
+    await this.requireMembership(accountId);
+    return this.repo.listOrganizations(accountId);
+  }
+
   async listProjects(accountId: string, orgId: string) {
     await this.requireMembership(accountId, orgId);
     return this.repo.listProjects(orgId);

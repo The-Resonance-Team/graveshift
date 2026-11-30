@@ -114,6 +114,7 @@ export interface IdentityRepo {
   addMemberToOrg(accountId: string, orgId: string, role: MembershipRole): Promise<void>;
   hasMembership(accountId: string, orgId: string): Promise<boolean>;
   listMemberships(accountId: string): Promise<MembershipRecord[]>;
+  listOrganizations(accountId: string): Promise<OrganizationRecord[]>;
   addProject(input: {
     projectId: string;
     orgId: string;

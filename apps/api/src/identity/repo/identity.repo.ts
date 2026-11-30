@@ -197,6 +197,14 @@ export class PrismaIdentityRepo implements IdentityRepo {
     }));
   }
 
+  async listOrganizations(accountId: string): Promise<OrganizationRecord[]> {
+    const rows = await this.db.organization.findMany({
+      where: { memberships: { some: { accountId } } },
+      orderBy: { name: 'asc' },
+    });
+    return rows.map(toOrganization);
+  }
+
   async addProject(input: {
     projectId: string;
     orgId: string;

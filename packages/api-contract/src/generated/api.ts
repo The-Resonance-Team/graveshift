@@ -35,6 +35,7 @@ export interface paths {
     post: operations["AccountController_onboarding"];
   };
   "/api/organizations": {
+    get: operations["OrganizationsController_list"];
     post: operations["OrganizationsController_create"];
   };
   "/api/organizations/{orgId}/projects": {
@@ -49,6 +50,9 @@ export interface paths {
   };
   "/api/github/connect": {
     post: operations["GithubConnectController_start"];
+  };
+  "/api/github/repositories": {
+    get: operations["GithubConnectController_repositories"];
   };
   "/api/github/issue-settings": {
     post: operations["GithubConnectController_issueSettings"];
@@ -558,6 +562,22 @@ export interface operations {
       };
     };
   };
+  OrganizationsController_list: {
+    responses: {
+      /** @description The Organizations that contain the caller Account. */
+      200: {
+        content: {
+          "application/json": {
+              id: string;
+              name: string;
+              slug: string;
+              /** Format: date-time */
+              createdAt: string;
+            }[];
+        };
+      };
+    };
+  };
   OrganizationsController_create: {
     requestBody: {
       content: {
@@ -683,6 +703,33 @@ export interface operations {
             /** Format: uri */
             authorizationUrl: string;
           };
+        };
+      };
+    };
+  };
+  GithubConnectController_repositories: {
+    parameters: {
+      query: {
+        projectId: string;
+      };
+    };
+    responses: {
+      /** @description The repository links and issue settings for one Project. */
+      200: {
+        content: {
+          "application/json": {
+              service: string;
+              repository: {
+                id: string;
+                githubId: string;
+                installationId: string;
+                fullName: string;
+                private: boolean;
+                accessible: boolean;
+                autoIssues: boolean;
+                publicConfirmed: boolean;
+              };
+            }[];
         };
       };
     };
