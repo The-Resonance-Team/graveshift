@@ -11,7 +11,7 @@ import { bootConfig, type RootBootConfig } from '../config/boot.config';
 import { GRAVESHIFT_CONFIG } from '../config/config.provider';
 import { DeployRepo } from '../deploys/deploy.repo';
 import { DeploysModule } from '../deploys/deploys.module';
-import { DaemonReadClientModule, DaemonReadConfigModule } from './daemon-read.config';
+import { DaemonReadClientModule, DaemonReadConfigModule } from '../api/daemon/read.config';
 import { EventsBridge } from './events/events.bridge';
 import { EventPollService } from './events/events.service';
 import { NatsEventSource } from './events/events.source';

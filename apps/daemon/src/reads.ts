@@ -1,15 +1,10 @@
 import { type CounterSnapshot, type ServiceView } from '@graveshift/core';
-import { RecordedHauntingSchema, type RecordedHaunting } from '@graveshift/core/recorded';
-import {
-  SharedPolicyContextSchema,
-  type SharedPolicyContext,
-} from '@graveshift/core/policy-context';
+import type { RecordedHaunting } from '@graveshift/core/recorded';
+import type { SharedPolicyContext } from '@graveshift/core/policy-context';
 import type { CollectorReads } from '@graveshift/integrations';
 import { WATCHER_QUERIES, type MetricsClient } from '@graveshift/metrics';
 import { redact } from '@graveshift/redactor';
-import { z } from 'zod';
-
-import type { PrivateApi } from './api-client';
+import type { DaemonApi } from './api/client';
 import { HttpFailure } from './private-http';
 
 /**
@@ -30,7 +25,7 @@ export interface ReadRuntime {
 }
 
 export interface ReadOptions {
-  api: PrivateApi;
+  api: DaemonApi;
   sources: readonly CollectorReads[];
   metrics?: MetricsClient;
   metricJobs: readonly string[];
@@ -46,21 +41,16 @@ export function createReadRuntime(options: ReadOptions): ReadRuntime {
         ),
       )
     ).flat();
-  const incidents = (projectId: string) =>
-    api.post('/internal/hauntings/list', { projectId }, z.array(RecordedHauntingSchema));
+  const incidents = (projectId: string) => api.hauntings.list(projectId);
   const context = async (projectId: string, id: string): Promise<SharedPolicyContext> => {
-    const view = await api.post(
-      '/internal/hauntings/get',
-      { projectId, id },
-      RecordedHauntingSchema,
-    );
+    const view = await api.hauntings.get(projectId, id);
     const diagnosis = view.incident.diagnosis;
     if (diagnosis === undefined) throw new HttpFailure(503, 'Diagnosis is unavailable');
-    const facts = await api.post(
-      '/internal/context',
-      { projectId, service: view.incident.service, incidentId: view.incident.id },
-      SharedPolicyContextSchema,
-    );
+    const facts = await api.policyContext({
+      projectId,
+      service: view.incident.service,
+      incidentId: view.incident.id,
+    });
     if (
       facts.service !== view.incident.service ||
       facts.confidence !== diagnosis.confidence ||
@@ -90,7 +80,7 @@ export function createReadRuntime(options: ReadOptions): ReadRuntime {
     incidents,
     async incident(projectId, id) {
       try {
-        return await api.post('/internal/hauntings/get', { projectId, id }, RecordedHauntingSchema);
+        return await api.hauntings.get(projectId, id);
       } catch (error) {
         if (error instanceof HttpFailure && error.status === 404) return null;
         throw error;

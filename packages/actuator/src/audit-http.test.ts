@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { AuditDraft } from '@graveshift/core';
 
-import { AuditTransportError, createAuditHttp } from './audit-http';
+import { AuditTransportError, createAuditHttp } from './api/audit-http';
 import type { HttpFetch } from './types';
 
 const config = {

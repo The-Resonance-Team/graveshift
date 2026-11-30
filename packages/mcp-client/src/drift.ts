@@ -7,7 +7,7 @@ import {
   type ResourceTemplateSpec,
   type ToolSpec,
 } from './catalog';
-import { GraveshiftMcpConfigError } from './errors';
+import { GraveshiftMcpConfigError } from './api/errors';
 
 /**
  * Drift check. The API in `apps/api/src/mcp` is the authority for the primitive

@@ -1,7 +1,7 @@
 # Daemon integration
 
 The daemon owns `WorkCommands`. `@graveshift/work` owns all command and state contracts.
-The API owns each durable `WorkRuntime` transition at `workPath(id, action)`.
+The API owns each durable `WorkRuntime` transition at its private Work state routes.
 The daemon sends the canonical request schemas and validates the canonical responses.
 
 Private HTTP uses two dedicated internal credentials. The daemon presents `GRAVESHIFT_API_INTERNAL_TOKEN` to the API, which checks it with its InternalGuard. The API presents `GRAVESHIFT_DAEMON_INTERNAL_TOKEN` to the daemon, which checks it in the command and read handlers. The two values must differ. The first granted Project from the credential is a host bootstrap for Collectors only. Work commands take their Project from the command caller, reads from the validated read body, and observations from the Event envelope. A command or read with no granted Project is refused; there is no boot fallback. [ADR 0023](../../docs/adr/0023-organization-is-the-tenant-root.md) sets the model: one deployment serves many Organizations, and project identity comes from the authenticated request or the Event envelope.
@@ -68,7 +68,7 @@ not from the boot bootstrap.
 policy, context resolver, routing model, durable audit writer, executor and recovery port.
 `createCommandHandler` in `src/command-handler.ts` turns it into a standard Request handler.
 `createPrivateApi` accepts an injected fetch for an in-process HTTP test adapter.
-`createWorkClient` uses all canonical `workPath` endpoints and response schemas.
+`createWorkClient` uses the private Work state routes and response schemas.
 `FixOptions.recover` is required. Production uses `recoverPublication(client, intent)`.
 Tests can supply a recorded read that returns a known PR or `undefined`.
 The concrete executor accepts an optional `SandboxRunner` for a deterministic integration

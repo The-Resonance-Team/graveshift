@@ -115,6 +115,15 @@ describe('CI workflows', () => {
     expect(/graveshift[\w-]*daemon|apps\/daemon\/src\/main\.ts/i.test(body)).toBe(false);
   });
 
+  test('CI enforces API client placement and runs Emulate contracts', () => {
+    const ci = workflows.find((workflow) => workflow.name === 'ci.yml');
+    expect(ci).toBeDefined();
+    const jobs = jobBlocks(ci!.content);
+    expect(jobs.get('lint')?.join('\n')).toContain('bun run check:api-clients');
+    expect(jobs.get('test')?.join('\n')).toContain('bun run test:emulate');
+    expect(jobs.get('test')?.join('\n')).toContain('bun run test:unit');
+  });
+
   test('every action ref is a full SHA with a version comment', () => {
     const invalid: string[] = [];
     for (const workflow of workflows) {

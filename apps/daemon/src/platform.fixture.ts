@@ -7,6 +7,7 @@ import { createGateway, type ModelAdapter, type ModelRequest } from '@graveshift
 import type { PrismaService } from '../../api/src/infra/prisma.service';
 import { workItemData } from '../../api/test/database/fixtures';
 import { createAudit, gatewayAudit } from './audit';
+import { createDaemonApi } from './api/client';
 import { createCommandHandler } from './command-handler';
 import { contextClient } from './fix-context';
 import { createFixExecutor } from './fix-execution';
@@ -19,7 +20,6 @@ import { createReadRuntime } from './reads';
 import { daemonHandler } from './routes';
 import { routingModel } from './routing-model';
 import { workActivation } from './work-activation';
-import { createWorkClient } from './work-client';
 import { createWorkCommands, type WorkFlowOptions } from './work-flow';
 
 export const TEST_BASE_SHA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -55,7 +55,8 @@ export async function createPlatform(db: PrismaService, config: PlatformConfig =
   const http = await platformHttp(db, agents, projects);
   const recording = githubRecording();
   const models: ModelRequest[] = [];
-  const audit = createAudit(http.api);
+  const api = createDaemonApi(http.api);
+  const audit = createAudit(api);
   const gateway = createGateway({
     agents: agents.map((selected) => {
       const adapter: ModelAdapter = {
@@ -101,9 +102,9 @@ export async function createPlatform(db: PrismaService, config: PlatformConfig =
   const workflow: WorkFlowOptions = {
     projectIds: [...projects],
     agents,
-    runtime: createWorkClient(http.api),
+    runtime: api.work,
     policy,
-    context: contextClient(http.api, policy),
+    context: contextClient(api, policy),
     model: routingModel(gateway),
     audit,
     execute: createFixExecutor({
@@ -119,7 +120,7 @@ export async function createPlatform(db: PrismaService, config: PlatformConfig =
   const options: WorkFlowOptions = { ...workflow, ...config.workflow };
   const commands = createWorkCommands(options);
   const reads = createReadRuntime({
-    api: http.api,
+    api,
     sources: [],
     metricJobs: [],
   });
@@ -189,7 +190,7 @@ export async function createPlatform(db: PrismaService, config: PlatformConfig =
       ) => workActivation(commands, caller.projectId)(item, incidentId),
     ) {
       return createObservations({
-        api: http.api,
+        api,
         gateway,
         agents,
         logs: async () => [],

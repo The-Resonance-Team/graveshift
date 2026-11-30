@@ -6,7 +6,9 @@ import { RecordedHauntingSchema, type RecordedHaunting } from '@graveshift/core/
 import type { CollectorReads } from '@graveshift/integrations';
 import { parsePolicy } from '@graveshift/policy';
 
-import type { PrivateApi } from '../../../daemon/src/api-client';
+import type { PrivateApi } from '../../../daemon/src/api/transport';
+import { createDaemonApi } from '../../../daemon/src/api/client';
+import { DaemonReadClient } from '../api/daemon/read.client';
 import { HttpFailure } from '../../../daemon/src/private-http';
 import { createReadHandler } from '../../../daemon/src/read-handler';
 import { createReadRuntime, type ReadRuntime } from '../../../daemon/src/reads';
@@ -173,7 +175,12 @@ export const startDaemon = (initial: DaemonSeed = {}): DaemonHarness => {
     watcher: async () => null,
     query: async () => current.metric ?? 0.2,
   };
-  const runtime = createReadRuntime({ api, sources: [source], metrics, metricJobs: ['api'] });
+  const runtime = createReadRuntime({
+    api: createDaemonApi(api),
+    sources: [source],
+    metrics,
+    metricJobs: ['api'],
+  });
   // Seeded runtime values only: the read handler and the HTTP hop stay real.
   // Boundary: an unknown seed is injected as the declared wire value on purpose.
   const seeded = <Value>(real: () => Promise<Value>): Promise<Value> =>
@@ -251,6 +258,7 @@ export const build = async (client: HttpClient, audit: AuditRepo, projectId = 'p
   const moduleRef = await Test.createTestingModule({
     providers: [
       HttpMcpBackend,
+      DaemonReadClient,
       McpTools,
       { provide: MCP_BACKEND, useClass: HttpMcpBackend },
       { provide: MCP_AUDIT_WRITER, useExisting: MCP_BACKEND },

@@ -4,8 +4,8 @@ import { HttpClientModule } from '@nestjs/http-client';
 import { Test } from '@nestjs/testing';
 import { describe, expect, test } from 'bun:test';
 
-import { workItem } from '../../test/fakes/fake-fix-deps';
-import { DaemonWorkClient } from './daemon-work.client';
+import { workItem } from '../../../test/fakes/fake-fix-deps';
+import { DaemonWorkClient } from './work.client';
 
 const caller = { projectId: 'project-1', actor: 'fixture', commandId: 'command-1' };
 

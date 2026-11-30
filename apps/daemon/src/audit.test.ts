@@ -2,7 +2,8 @@ import { createGateway, type ModelAdapter } from '@graveshift/gateway';
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 
-import type { PrivateApi } from './api-client';
+import type { PrivateApi } from './api/transport';
+import { createDaemonApi } from './api/client';
 import { createAudit, gatewayAudit, withAuditScope } from './audit';
 import { agent } from './flow-fixtures';
 
@@ -63,7 +64,7 @@ describe('durable model audit acknowledgement', () => {
     const gateway = createGateway({
       agents: [{ agent: selected, adapter }],
       config,
-      onAudit: gatewayAudit(createAudit(apiReturning('gateway:other'))),
+      onAudit: gatewayAudit(createAudit(createDaemonApi(apiReturning('gateway:other')))),
     });
     expect(await run(gateway)).toMatchObject({
       status: 'unavailable',
@@ -86,7 +87,7 @@ describe('durable model audit acknowledgement', () => {
     const gateway = createGateway({
       agents: [{ agent: selected, adapter }],
       config,
-      onAudit: gatewayAudit(createAudit(api)),
+      onAudit: gatewayAudit(createAudit(createDaemonApi(api))),
     });
     // No `withAuditScope`: the shared gateway must fail closed rather than record a call
     // against a Project nobody asked for.
@@ -112,7 +113,7 @@ describe('durable model audit acknowledgement', () => {
     const direct = createGateway({
       agents: [{ agent: selected, adapter }],
       config,
-      onAudit: gatewayAudit(createAudit(api)),
+      onAudit: gatewayAudit(createAudit(createDaemonApi(api))),
     });
     const result = await run(direct);
     expect(result.status).toBe('ok');

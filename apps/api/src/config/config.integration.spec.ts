@@ -10,7 +10,7 @@ const program = [
   'const { AppModule } = await import(' + sourcePath('../app.module') + ');',
   'const { bootConfig } = await import(' + sourcePath('./boot.config') + ');',
   'const { authConfig } = await import(' + sourcePath('../auth/auth.config') + ');',
-  'const { daemonReadConfig } = await import(' + sourcePath('../mcp/daemon-read.config') + ');',
+  'const { daemonReadConfig } = await import(' + sourcePath('../api/daemon/read.config') + ');',
   'const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();',
   'try {',
   '  const boot = moduleRef.get(bootConfig.KEY);',

@@ -140,7 +140,7 @@ describe.skipIf(!dbTestEnabled)('the private read adapter fails closed', () => {
     const daemon = startDaemon();
     try {
       const backend = new HttpMcpBackend(
-        daemon.client,
+        new DaemonReadClient(daemon.client),
         { append: async () => ({}) } as never,
         {
           projectId: undefined,
@@ -157,3 +157,4 @@ describe.skipIf(!dbTestEnabled)('the private read adapter fails closed', () => {
     }
   });
 });
+import { DaemonReadClient } from '../api/daemon/read.client';
