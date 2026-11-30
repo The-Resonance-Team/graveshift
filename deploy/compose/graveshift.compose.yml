@@ -134,7 +134,7 @@ services:
   nats:
     # Self-hosted event backbone. Port 4222 stays on the private core network.
     # No public port, no MQTT, no leafnode and no WebSocket in v2.
-    image: nats:2.15.0
+    image: nats:2.15.3
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
