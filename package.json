@@ -32,10 +32,10 @@
     "@graveshift/patch": "workspace:*",
     "@graveshift/policy": "workspace:*",
     "@graveshift/redactor": "workspace:*",
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.4.5",
     "date-fns": "4.4.0",
     "dotenv": "18.0.10",
-    "fast-check": "4.10.2",
+    "fast-check": "4.11.0",
     "prisma": "7.10.1",
     "typescript": "7.0.2"
   }
