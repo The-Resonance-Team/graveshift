@@ -3,6 +3,19 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { AccountProfile } from '../account-schema';
 import { organizationsKey, sessionKey } from '../query-keys';
 
+export interface OnboardingResponse {
+  account: AccountProfile;
+}
+
+/** The BFF wraps the Account profile so onboarding has one stable response shape. */
+export function onboardingResponse(account: AccountProfile): OnboardingResponse {
+  return { account };
+}
+
+export function createdOrganizationId(response: OnboardingResponse): string | undefined {
+  return response.account.organizations[0]?.orgId;
+}
+
 export type OnboardingCacheEvent =
   | { type: 'organizationCreated'; accountId: string; account?: AccountProfile }
   | { type: 'projectCreated'; accountId: string };

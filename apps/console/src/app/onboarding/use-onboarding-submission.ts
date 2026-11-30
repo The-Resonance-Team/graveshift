@@ -7,7 +7,7 @@ import { createOrganization, createProject, onboardOrganization } from '../../li
 import type { AccountProfile } from '../../lib/account-schema';
 import { useChangePassword } from '../../lib/use-account';
 import { useGithubConnect } from '../../lib/use-github-repositories';
-import { applyOnboardingEvent } from '../../lib/data/onboarding-cache';
+import { applyOnboardingEvent, createdOrganizationId } from '../../lib/data/onboarding-cache';
 import type { OnboardingStepKey, OnboardingValues } from './onboarding-schema';
 
 function errorMessage(error: unknown) {
@@ -57,18 +57,24 @@ export function useOnboardingSubmission(options: {
             name: values.organizationName.trim(),
             slug: values.organizationSlug.trim(),
           };
-          const result =
-            account.organizations.length === 0
-              ? await firstOrganization.mutateAsync(body)
-              : await organization.mutateAsync(body);
-          const orgId = 'account' in result ? result.account.organizations[0]?.orgId : result.id;
+          let orgId: string | undefined;
+          if (account.organizations.length === 0) {
+            const result = await firstOrganization.mutateAsync(body);
+            orgId = createdOrganizationId(result);
+            applyOnboardingEvent(queryClient, {
+              type: 'organizationCreated',
+              accountId: account.id,
+              account: result.account,
+            });
+          } else {
+            orgId = (await organization.mutateAsync(body)).id;
+            applyOnboardingEvent(queryClient, {
+              type: 'organizationCreated',
+              accountId: account.id,
+            });
+          }
           if (orgId === undefined) return;
           form.setValue('organizationId', orgId);
-          applyOnboardingEvent(queryClient, {
-            type: 'organizationCreated',
-            accountId: account.id,
-            ...('account' in result ? { account: result.account } : {}),
-          });
         }
         goTo(form.getValues('activeStep') + 1);
         return;

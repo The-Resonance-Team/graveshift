@@ -14,6 +14,7 @@ import {
 } from '../../../../lib/api-schemas';
 import { isTrustedMutation } from '../../../../lib/csrf';
 import { ApiError, apiRequest } from '../../../../api/server-client';
+import { onboardingResponse } from '../../../../lib/data/onboarding-cache';
 import {
   githubProjectCookieName,
   githubProjectCookieOptions,
@@ -203,7 +204,11 @@ async function handle(request: NextRequest) {
         body,
         query: request.nextUrl.searchParams,
       });
-      const response = noStore(NextResponse.json(result.data, { status: result.status }));
+      const responseBody =
+        route.path === '/onboarding/org'
+          ? onboardingResponse(accountProfileSchema.parse(result.data))
+          : result.data;
+      const response = noStore(NextResponse.json(responseBody, { status: result.status }));
       if (route.path === '/github/connect') {
         const projectId = z
           .string()
