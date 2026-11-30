@@ -13,7 +13,7 @@ x-hardened: &hardened
 services:
   socket-proxy:
     # Read-only: containers, events, logs and info; every write verb is off.
-    image: tecnativa/docker-socket-proxy:0.3.0
+    image: tecnativa/docker-socket-proxy:3.4
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
     environment:
@@ -28,7 +28,7 @@ services:
 
   socket-proxy-actuator:
     # Used only by the actuator; container restart is the single write permitted.
-    image: tecnativa/docker-socket-proxy:0.3.0
+    image: tecnativa/docker-socket-proxy:3.4
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
     environment:
