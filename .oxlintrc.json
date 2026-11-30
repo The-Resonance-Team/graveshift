@@ -28,6 +28,15 @@
     "max-lines": ["error", 300]
   },
   "overrides": [
+    // Astryx controlled inputs take render props, option arrays, and action nodes inline; memoizing every field would fight the design system without adding behavior.
+    {
+      "files": ["apps/console/src/**/*.tsx"],
+      "rules": {
+        "react-perf/jsx-no-new-function-as-prop": "off",
+        "react-perf/jsx-no-new-array-as-prop": "off",
+        "react-perf/jsx-no-jsx-as-prop": "off"
+      }
+    },
     {
       "files": ["**/*.{test,spec}.{ts,tsx}"],
       "plugins": ["jest", "vitest"],
