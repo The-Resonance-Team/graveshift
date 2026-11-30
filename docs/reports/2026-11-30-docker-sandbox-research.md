@@ -272,6 +272,11 @@ tool schemas, transport, persistent accounting, and isolation are verified.
 
 ## Review follow-up and verification status
 
+The account owner chose to keep separate TypeScript `import type` declarations
+and update the team rule. The local lint config retains `prefer-inline: false`.
+The rule change is a human-approval draft at
+<https://agent-rules-mcp.xirothedev.workers.dev/approve/d5efb11a8361388f>.
+
 The preliminary broker now keeps stale results distinct from successful terminal
 results. A new authenticated delivery can therefore run a revision that becomes
 current again. An uncertain attempt still blocks all later work and retains its
