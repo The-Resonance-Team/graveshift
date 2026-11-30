@@ -47,7 +47,7 @@ interface EventCaller {
 }
 
 interface FactoryLike {
-  create(serving: ServingLike): McpServer;
+  create(serving: ServingLike): McpServer | Promise<McpServer>;
 }
 
 /** Read the scopes from the SDK auth info or the bearer header on this request. */
@@ -147,8 +147,10 @@ export class EventsBridge implements OnModuleInit {
     }
     const original = factory.create.bind(factory);
     // ponytail: wrap the factory until @nestjs/mcp exports a request-handler hook; upgrade when that hook ships.
-    factory.create = (serving: ServingLike): McpServer => {
-      const server = original(serving as Parameters<FactoryLike['create']>[0]);
+    factory.create = async (serving: ServingLike): Promise<McpServer> => {
+      // @nestjs/mcp 0.0.5 made the factory async; await it so both versions hand
+      // registerEvents a built server instead of a pending promise.
+      const server = await original(serving as Parameters<FactoryLike['create']>[0]);
       if (serving.era === 'modern') {
         registerEvents(server, this.service, () => resolveCaller(serving, this.credentials));
       }
