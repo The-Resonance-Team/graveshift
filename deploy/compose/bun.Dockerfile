@@ -1,5 +1,5 @@
 # Shared image recipe for deployable apps: docker build --build-arg APP_PATH=packages/actuator
-FROM oven/bun:1.4.4
+FROM oven/bun:1.4.5
 WORKDIR /app
 ARG APP_PATH
 ENV NODE_ENV=production
