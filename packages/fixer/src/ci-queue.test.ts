@@ -52,6 +52,63 @@ test('a stale replay cannot reset a blocked revision without trusted reconciliat
   }
 });
 
+test('trusted reconciliation can release a stale revision for a later signed event', async () => {
+  const db = new Database(':memory:', { strict: true });
+  try {
+    const queue = createCiQueue(db, 4);
+    const base = {
+      installationId: 12,
+      repositoryId: 34,
+      repository: 'owner/project',
+      deliveryId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      pullNumber: 42,
+      headSha: 'a'.repeat(40),
+    };
+    const job = { ...base, jobKey: ciJobKey(base) };
+    await queue.enqueue(job);
+    const claim = queue.claim();
+    if (!claim) throw new Error('job missing');
+    queue.finish(claim, 'uncertain');
+    queue.reconcile(claim, 'stale');
+    expect(
+      await queue.enqueue({ ...job, deliveryId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }),
+    ).toBe(true);
+    expect(queue.claim()?.job.pullNumber).toBe(42);
+  } finally {
+    db.close();
+  }
+});
+
+test('terminal blocked revisions do not exhaust admission capacity', async () => {
+  const db = new Database(':memory:', { strict: true });
+  try {
+    const queue = createCiQueue(db, 2);
+    const base = {
+      installationId: 12,
+      repositoryId: 34,
+      repository: 'owner/project',
+      deliveryId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      headSha: 'a'.repeat(40),
+    };
+    await queue.enqueue({ ...base, pullNumber: 1, jobKey: ciJobKey({ ...base, pullNumber: 1 }) });
+    const first = queue.claim();
+    if (!first) throw new Error('first job missing');
+    queue.finish(first, 'uncertain');
+    queue.reconcile(first, 'blocked');
+    await queue.enqueue({ ...base, pullNumber: 2, jobKey: ciJobKey({ ...base, pullNumber: 2 }) });
+    const second = queue.claim();
+    if (!second) throw new Error('second job missing');
+    queue.finish(second, 'uncertain');
+    queue.reconcile(second, 'blocked');
+    await expect(
+      queue.enqueue({ ...base, pullNumber: 3, jobKey: ciJobKey({ ...base, pullNumber: 3 }) }),
+    ).resolves.toBe(true);
+    expect(queue.claim()?.job.pullNumber).toBe(3);
+  } finally {
+    db.close();
+  }
+});
+
 test('the daemon attempt limit is configurable without allowing uncertain work', async () => {
   const db = new Database(':memory:', { strict: true });
   try {
