@@ -7,7 +7,10 @@ import { EventsBridge, EventsBridgeError, registerEvents } from './events.bridge
 import type { EventPollService } from './events.service';
 
 interface RecordedFactory {
-  create(serving: { era: 'legacy' | 'modern'; transport: 'http' | 'stdio' }): McpServer;
+  create(serving: {
+    era: 'legacy' | 'modern';
+    transport: 'http' | 'stdio';
+  }): McpServer | Promise<McpServer>;
 }
 
 function makeBridge(factory: unknown): { bridge: EventsBridge; factory: RecordedFactory } {
@@ -26,21 +29,22 @@ describe('EventsBridge', () => {
     expect(() => bridge.onModuleInit()).toThrow(EventsBridgeError);
   });
 
-  test('registers five methods on the modern server and none on legacy', () => {
+  test('registers five methods on the modern server and none on legacy', async () => {
     const methods: string[] = [];
     const low = {
       registerCapabilities: () => undefined,
       setRequestHandler: (method: string) => methods.push(method),
     };
     const server = { server: low } as unknown as McpServer;
-    const original = () => server;
+    // @nestjs/mcp 0.0.5 returns a promise from the factory.
+    const original = async () => server;
     const { bridge, factory } = makeBridge({ create: original });
 
     bridge.onModuleInit();
     expect(factory.create).not.toBe(original);
-    factory.create({ era: 'legacy', transport: 'http' });
+    await factory.create({ era: 'legacy', transport: 'http' });
     expect(methods).toEqual([]);
-    factory.create({ era: 'modern', transport: 'http' });
+    await factory.create({ era: 'modern', transport: 'http' });
     expect(methods).toEqual([
       'events/list',
       'events/poll',
