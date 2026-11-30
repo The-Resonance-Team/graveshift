@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
-import { migrationOwnershipViolations, normalize, v3DeployViolations } from './prisma-drift';
+import {
+  githubConfirmationViolations,
+  migrationOwnershipViolations,
+  normalize,
+  v3DeployViolations,
+} from './prisma-drift';
 
 const migration = join(
   dirname(import.meta.dir),
@@ -14,6 +19,11 @@ const v3Migration = join(
 );
 const sql = readFileSync(migration, 'utf8');
 const v3Sql = readFileSync(v3Migration, 'utf8');
+const githubMigration = join(
+  dirname(import.meta.dir),
+  'prisma/migrations/20261130010000_github_repositories/migration.sql',
+);
+const githubSql = readFileSync(githubMigration, 'utf8');
 const violations = (text: string) => migrationOwnershipViolations(text).join('\n');
 
 describe('DB-free migration ownership check', () => {
@@ -130,5 +140,19 @@ describe('v3 deployment migration ownership', () => {
     );
     expect(changed).not.toBe(v3Sql);
     expect(v3DeployViolations(changed).join('\n')).toContain('deploys_project_id_fkey');
+  });
+});
+
+describe('GitHub repository confirmation constraint', () => {
+  test('requires the confirmation check on the repository table', () => {
+    expect(githubConfirmationViolations(githubSql)).toEqual([]);
+    expect(normalize(githubSql)).not.toContain('github_auto_issues_public_confirmed');
+    const changed = githubSql.replace(
+      'ALTER TABLE "github_repositories" ADD CONSTRAINT "github_auto_issues_public_confirmed"',
+      'ALTER TABLE "github_service_links" ADD CONSTRAINT "github_auto_issues_public_confirmed"',
+    );
+    expect(changed).not.toBe(githubSql);
+    expect(githubConfirmationViolations(changed)).not.toEqual([]);
+    expect(githubConfirmationViolations('')).not.toEqual([]);
   });
 });

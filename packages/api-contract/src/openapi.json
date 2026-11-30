@@ -1410,6 +1410,116 @@
         ]
       }
     },
+    "/api/github/connect": {
+      "post": {
+        "operationId": "GithubConnectController_start",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubConnectDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A one-use GitHub authorization URL bound to the Account and Project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authorizationUrl": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "authorizationUrl"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "github"
+        ]
+      }
+    },
+    "/api/github/callback": {
+      "get": {
+        "operationId": "GithubConnectController_finish",
+        "parameters": [
+          {
+            "name": "code",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "iss",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "https://github.com/login/oauth"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The GitHub repository was verified and linked to the Project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connected": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "connected"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "github"
+        ]
+      }
+    },
     "/api/organizations/{orgId}/projects/{projectId}/deployments": {
       "get": {
         "operationId": "DeploysController_list",
@@ -4529,6 +4639,34 @@
         "required": [
           "projectId",
           "scopes"
+        ]
+      },
+      "GithubConnectDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[0-9]{1,20}$"
+          },
+          "installationId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,14}$"
+          },
+          "fullName": {
+            "type": "string",
+            "maxLength": 201
+          },
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "projectId",
+          "installationId",
+          "fullName",
+          "service"
         ]
       },
       "CreateDeployDto": {

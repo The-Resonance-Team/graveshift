@@ -31,6 +31,21 @@ export const OWNED_MODELS = [
   { key: 'haunting', table: 'hauntings', count: (db: PrismaService) => db.haunting.count() },
   { key: 'workItem', table: 'work_items', count: (db: PrismaService) => db.workItem.count() },
   { key: 'deploy', table: 'deploys', count: (db: PrismaService) => db.deploy.count() },
+  {
+    key: 'githubServiceLink',
+    table: 'github_service_links',
+    count: (db: PrismaService) => db.githubServiceLink.count(),
+  },
+  {
+    key: 'githubRepository',
+    table: 'github_repositories',
+    count: (db: PrismaService) => db.githubRepository.count(),
+  },
+  {
+    key: 'githubAuthState',
+    table: 'github_auth_states',
+    count: (db: PrismaService) => db.githubAuthState.count(),
+  },
 ] as const satisfies readonly {
   key: keyof PrismaService;
   table: string;

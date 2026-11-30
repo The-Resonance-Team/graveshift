@@ -115,6 +115,24 @@ export const rootEnvSchema = z
     GRAVESHIFT_OAUTH_JWT_SECRET: setting(secret('GRAVESHIFT_OAUTH_JWT_SECRET')),
     GRAVESHIFT_OAUTH_ISSUER: setting(z.string().min(1).default('graveshift-api')),
     GRAVESHIFT_OAUTH_AUDIENCE: setting(z.string().min(1).default('graveshift-credentials')),
+    GRAVESHIFT_GITHUB_CLIENT_ID: setting(z.string().min(1).optional()),
+    GRAVESHIFT_GITHUB_CLIENT_SECRET: setting(z.string().min(1).optional()),
+    GRAVESHIFT_GITHUB_CALLBACK_URL: setting(
+      z
+        .url({ protocol: /^https$/ })
+        .refine((value) => {
+          const url = URL.parse(value);
+          return (
+            url !== null &&
+            url.pathname === '/api/github/callback' &&
+            !url.username &&
+            !url.password &&
+            !url.search &&
+            !url.hash
+          );
+        }, 'GitHub callback must be an HTTPS URL for /api/github/callback')
+        .optional(),
+    ),
     GRAVESHIFT_CREDENTIAL_TTL_SECONDS: setting(z.coerce.number().int().min(60).default(86_400)),
     GRAVESHIFT_CREDENTIAL_MAX_TTL_SECONDS: setting(
       z.coerce.number().int().min(60).default(2_592_000),
@@ -126,6 +144,21 @@ export const rootEnvSchema = z
     GRAVESHIFT_EVENT_RATE_TTL_MS: setting(z.coerce.number().int().min(1000).default(60_000)),
   })
   .superRefine((env, context) => {
+    const githubKeys = [
+      env.GRAVESHIFT_GITHUB_CLIENT_ID,
+      env.GRAVESHIFT_GITHUB_CLIENT_SECRET,
+      env.GRAVESHIFT_GITHUB_CALLBACK_URL,
+    ];
+    if (
+      githubKeys.some((value) => value !== undefined) &&
+      githubKeys.some((value) => value === undefined)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['GRAVESHIFT_GITHUB_CLIENT_ID'],
+        message: 'GitHub client ID, client secret and callback URL must be set together',
+      });
+    }
     const rootKeys = [
       env.GRAVESHIFT_ROOT_ADMIN_EMAIL,
       env.GRAVESHIFT_ROOT_ADMIN_PASSWORD,

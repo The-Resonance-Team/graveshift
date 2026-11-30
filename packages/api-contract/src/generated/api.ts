@@ -47,6 +47,12 @@ export interface paths {
   "/api/organizations/{orgId}/oauth-clients": {
     post: operations["OrganizationsController_createOAuthClient"];
   };
+  "/api/github/connect": {
+    post: operations["GithubConnectController_start"];
+  };
+  "/api/github/callback": {
+    get: operations["GithubConnectController_finish"];
+  };
   "/api/organizations/{orgId}/projects/{projectId}/deployments": {
     get: operations["DeploysController_list"];
     post: operations["DeploysController_create"];
@@ -143,6 +149,12 @@ export interface components {
     CreateOAuthClientDto: {
       projectId: string;
       scopes: ("org:read" | "project:read" | "project:write" | "event:read" | "org:ci" | "incidents:read" | "diagnoses:read" | "audit:read" | "logs:read" | "metrics:read" | "fix:propose" | "events:publish")[];
+    };
+    GithubConnectDto: {
+      projectId: string;
+      installationId: string;
+      fullName: string;
+      service: string;
     };
     CreateDeployDto: {
       /**
@@ -642,6 +654,44 @@ export interface operations {
             clientId: string;
             clientSecret: string;
             projectId: string;
+          };
+        };
+      };
+    };
+  };
+  GithubConnectController_start: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GithubConnectDto"];
+      };
+    };
+    responses: {
+      /** @description A one-use GitHub authorization URL bound to the Account and Project. */
+      200: {
+        content: {
+          "application/json": {
+            /** Format: uri */
+            authorizationUrl: string;
+          };
+        };
+      };
+    };
+  };
+  GithubConnectController_finish: {
+    parameters: {
+      query: {
+        code: string;
+        state: string;
+        iss?: "https://github.com/login/oauth";
+      };
+    };
+    responses: {
+      /** @description The GitHub repository was verified and linked to the Project. */
+      200: {
+        content: {
+          "application/json": {
+            /** @enum {boolean} */
+            connected: true;
           };
         };
       };

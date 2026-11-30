@@ -1,7 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { migrationOwnershipViolations, normalize, v3DeployViolations } from './prisma-drift';
+import {
+  githubConfirmationViolations,
+  migrationOwnershipViolations,
+  normalize,
+  v3DeployViolations,
+} from './prisma-drift';
 
 // ponytail: DB-free comparison canonicalises additive migrations; upgrade when a destructive migration lands, after coordinator approval of a CI service container or external test database.
 export function canonicalLines(sql: string): string[] {
@@ -88,6 +93,7 @@ if (import.meta.main) {
   const violations = [
     ...migrationOwnershipViolations(migrationSql),
     ...v3DeployViolations(migrationSql),
+    ...githubConfirmationViolations(migrationSql),
   ];
   if (violations.length > 0) {
     console.error('Prisma drift check failed: migration objects are on the wrong table.');

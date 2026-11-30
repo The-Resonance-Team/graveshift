@@ -54,12 +54,13 @@ enum MembershipRole {
 }
 
 model Account {
-  id                 String       @id @default(uuid())
-  email              String       @unique
-  passwordHash       String       @map("password_hash")
-  mustChangePassword Boolean      @default(false) @map("must_change_password")
-  createdAt          DateTime     @default(now()) @map("created_at")
+  id                 String            @id @default(uuid())
+  email              String            @unique
+  passwordHash       String            @map("password_hash")
+  mustChangePassword Boolean           @default(false) @map("must_change_password")
+  createdAt          DateTime          @default(now()) @map("created_at")
   memberships        Membership[]
+  githubAuthStates   GithubAuthState[]
 
   @@map("accounts")
 }
@@ -89,18 +90,70 @@ model Membership {
 }
 
 model Project {
-  projectId    String        @id @map("project_id")
-  orgId        String        @map("org_id")
-  name         String
-  slug         String
-  createdAt    DateTime      @default(now()) @map("created_at")
-  organization Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  oauthClients OAuthClient[]
-  deploys      Deploy[]
+  projectId        String             @id @map("project_id")
+  orgId            String             @map("org_id")
+  name             String
+  slug             String
+  createdAt        DateTime           @default(now()) @map("created_at")
+  organization     Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  oauthClients     OAuthClient[]
+  deploys          Deploy[]
+  githubRepos      GithubRepository[]
+  githubAuthStates GithubAuthState[]
 
   @@unique([orgId, slug])
   @@index([orgId])
   @@map("projects")
+}
+
+model GithubAuthState {
+  stateHash      String   @id @map("state_hash")
+  accountId      String   @map("account_id")
+  projectId      String   @map("project_id")
+  installationId String   @map("installation_id")
+  fullName       String   @map("full_name")
+  service        String
+  verifier       String
+  expiresAt      DateTime @map("expires_at")
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  project        Project  @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+
+  @@unique([accountId, projectId])
+  @@index([projectId])
+  @@index([expiresAt])
+  @@map("github_auth_states")
+}
+
+model GithubRepository {
+  id              String              @id @default(uuid())
+  projectId       String              @map("project_id")
+  githubId        String              @map("github_id")
+  installationId  String              @map("installation_id")
+  fullName        String              @map("full_name")
+  private         Boolean
+  accessible      Boolean             @default(false)
+  autoIssues      Boolean             @default(false) @map("auto_issues")
+  publicConfirmed Boolean             @default(false) @map("public_confirmed")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+  project         Project             @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  services        GithubServiceLink[]
+
+  @@unique([projectId, githubId])
+  @@unique([projectId, id])
+  @@index([installationId, githubId])
+  @@map("github_repositories")
+}
+
+model GithubServiceLink {
+  projectId    String           @map("project_id")
+  service      String
+  repositoryId String           @map("repository_id")
+  repository   GithubRepository @relation(fields: [projectId, repositoryId], references: [projectId, id], onDelete: Cascade)
+
+  @@id([projectId, service])
+  @@index([projectId, repositoryId])
+  @@map("github_service_links")
 }
 
 model Deploy {
