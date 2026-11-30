@@ -168,3 +168,85 @@ test('a pre-admission error from an active sandbox does not authorize workspace 
     if (root) await rm(root, { recursive: true, force: true });
   }
 });
+
+test('a late sandbox cannot be released by deleting its workspace during opening', async () => {
+  const { client } = sourceClient();
+  const snapshot = await prepareSource(repo, client, TEST_BASE_SHA);
+  const opened = Promise.withResolvers<{
+    run: typeof gitRunner;
+    close: () => Promise<void>;
+    finalize: () => Promise<void>;
+  }>();
+  const finalized = Promise.withResolvers<void>();
+  let root = '';
+  try {
+    const result = verifyPatch({
+      snapshot,
+      patch: {
+        baseSha: TEST_BASE_SHA,
+        files: [
+          {
+            path: 'src/app.ts',
+            content: 'after\n',
+            linesChanged: 1,
+            baseBlobSha: gitBlob('const price = null;\n'),
+          },
+        ],
+      },
+      commands: [['git', 'diff', '--check']],
+      timeoutMs: 20,
+      openSession: (workspace) => {
+        root = workspace.root;
+        return opened.promise;
+      },
+    });
+    await expect(result).rejects.toMatchObject({ code: 'CHECK_FAILED' });
+    await access(root);
+    opened.resolve({
+      run: gitRunner,
+      close: async () => {
+        throw new Error('deletion unconfirmed');
+      },
+      finalize: async () => finalized.resolve(),
+    });
+    await expect(Promise.race([finalized.promise, Bun.sleep(50).then(() => false)])).resolves.toBe(
+      false,
+    );
+    await access(root);
+  } finally {
+    if (root) await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('an opener that never returns preserves the workspace for possible sandbox recovery', async () => {
+  const { client } = sourceClient();
+  const snapshot = await prepareSource(repo, client, TEST_BASE_SHA);
+  let root = '';
+  try {
+    await expect(
+      verifyPatch({
+        snapshot,
+        patch: {
+          baseSha: TEST_BASE_SHA,
+          files: [
+            {
+              path: 'src/app.ts',
+              content: 'after\n',
+              linesChanged: 1,
+              baseBlobSha: gitBlob('const price = null;\n'),
+            },
+          ],
+        },
+        commands: [['git', 'diff', '--check']],
+        timeoutMs: 20,
+        openSession: (workspace) => {
+          root = workspace.root;
+          return new Promise(() => {});
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'CHECK_FAILED' });
+    await access(root);
+  } finally {
+    if (root) await rm(root, { recursive: true, force: true });
+  }
+});
