@@ -25,6 +25,10 @@ updates:
         update-types:
           - minor
           - patch
+      # CodeQL requires init and analyze to run at the same version.
+      codeql:
+        patterns:
+          - 'github/codeql-action/*'
 
   # /deploy/compose holds bun.Dockerfile; image tags in the compose files are
   # handled by the docker-compose entry below.
