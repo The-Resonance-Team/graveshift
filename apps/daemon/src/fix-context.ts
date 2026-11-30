@@ -6,7 +6,7 @@ import type { Policy } from '@graveshift/policy';
 import type { WorkCaller, WorkSnapshot } from '@graveshift/work';
 
 import type { DaemonApi } from './api/client';
-import { projectRepository } from './repository-access';
+import { resolveRepository } from './repository-access';
 
 export interface FixContext {
   diagnosis: Diagnosis;
@@ -15,6 +15,7 @@ export interface FixContext {
   /** The deployed commit SHA inherited from the Event that opened the Haunting. */
   deploymentId: string;
   repo: RepoPolicy;
+  installationId?: number;
   policy: SharedPolicyContext;
 }
 
@@ -37,8 +38,13 @@ export function contextClient(api: DaemonApi, policy: Policy, envMode?: string):
       throw new ContextFailure('invalid_context');
     }
     const diagnosis = checked.data;
-    const repo = projectRepository(policy, caller.projectId, snapshot.item.service);
-    if (repo === undefined) throw new ContextFailure('invalid_context');
+    let resolved;
+    try {
+      resolved = await resolveRepository(api, policy, caller.projectId, snapshot.item.service);
+    } catch {
+      throw new ContextFailure('context_unavailable');
+    }
+    if (resolved === undefined) throw new ContextFailure('invalid_context');
     const ref = {
       projectId: caller.projectId,
       service: snapshot.item.service,
@@ -71,7 +77,10 @@ export function contextClient(api: DaemonApi, policy: Policy, envMode?: string):
         incident: view.incident,
         category: view.category,
         deploymentId: view.deploymentId,
-        repo,
+        repo: resolved.policy,
+        ...(resolved.installationId === undefined
+          ? {}
+          : { installationId: resolved.installationId }),
         policy: {
           ...facts,
           ...(mode === undefined ? {} : { envMode: mode }),

@@ -111,7 +111,7 @@ describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
     expect(await store.forService('2001', 'api')).toBeUndefined();
     expect(await store.forService('1001', 'other')).toBeUndefined();
     await db.githubRepository.update({ where: { id: first.id }, data: { accessible: false } });
-    expect(await store.forService('1001', 'api')).toBeUndefined();
+    expect((await store.forService('1001', 'api'))?.accessible).toBe(false);
     const link = await db.githubServiceLink.findUniqueOrThrow({
       where: { projectId_service: { projectId: '1001', service: 'api' } },
       include: { repository: true },

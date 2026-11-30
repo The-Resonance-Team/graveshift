@@ -15,6 +15,9 @@ import { DeployRepo } from '../../api/src/deploys/deploy.repo';
 import { DeploymentClosure } from '../../api/src/deploys/deployment-closure';
 import { bootConfig } from '../../api/src/config/boot.config';
 import { ProjectGrant } from '../../api/src/internal/project-grant';
+import { GithubController } from '../../api/src/github/controllers/github.controller';
+import { GithubRepo } from '../../api/src/github/github.repo';
+import { GithubService } from '../../api/src/github/services/github.service';
 import { DaemonWorkClient } from '../../api/src/api/daemon/work.client';
 import { HauntingController } from '../../api/src/hauntings/haunting.controller';
 import { HauntingRepo } from '../../api/src/hauntings/haunting.repo';
@@ -97,6 +100,7 @@ export async function platformHttp(
       InternalAuditController,
       HauntingController,
       PolicyContextController,
+      GithubController,
       WorkItemsController,
       WorkIngressController,
     ],
@@ -105,6 +109,8 @@ export async function platformHttp(
       { provide: ProjectGrant, useValue: testProjectGrant(projects) },
       HauntingService,
       PolicyContextService,
+      GithubService,
+      { provide: GithubRepo, useValue: new GithubRepo(db, audit) },
       WorkIngressService,
       DaemonWorkClient,
       { provide: WORK_COMMANDS, useExisting: DaemonWorkClient },

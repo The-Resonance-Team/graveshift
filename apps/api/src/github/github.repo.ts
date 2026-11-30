@@ -25,10 +25,10 @@ export class GithubRepo {
     @Inject(AUDIT_SINK) private readonly audit: AuditSink,
   ) {}
 
-  /** Return only an accessible repository explicitly mapped to this Project and service. */
+  /** Return the Project's service mapping, including lost access, so callers fail closed. */
   async forService(projectId: string, service: string) {
     const link = await this.db.githubServiceLink.findFirst({
-      where: { projectId, service, repository: { accessible: true } },
+      where: { projectId, service },
       select: {
         repository: {
           select: {
@@ -37,6 +37,7 @@ export class GithubRepo {
             installationId: true,
             fullName: true,
             private: true,
+            accessible: true,
             autoIssues: true,
             publicConfirmed: true,
           },

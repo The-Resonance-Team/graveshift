@@ -15,39 +15,56 @@ import {
   pr,
 } from './flow-fixtures';
 import { replayWork } from './recovery';
+import { projectRepository, type ResolveRepository } from './repository-access';
 
 const facts = context();
 const snapshot = { item: item(), version: 1, diagnosis };
-const api = createDaemonApi({
-  async get() {
-    throw new Error('unexpected request');
-  },
-  async post(path, _body, schema) {
-    if (path === '/internal/context') return schema.parse(facts.policy);
-    if (path === '/internal/hauntings/context') {
-      return schema.parse({
-        incident: facts.incident,
-        category: facts.category,
-        deploymentId: facts.deploymentId,
-        detections: [
-          {
-            id: 'signal-1',
-            projectId: caller.projectId,
-            eventId: envelope.id,
-            traceId: envelope.traceId,
-            rule: 'runtime.oom',
-            service: 'checkout',
-            severity: 'critical',
-            fingerprint: envelope.fingerprint,
-            message: 'Out of memory',
-            observedAt: envelope.observedAt,
-          },
-        ],
-      });
-    }
-    throw new Error('unexpected request');
-  },
-});
+const linkedRepository = {
+  id: 'repository-1',
+  githubId: '12345',
+  installationId: '98765',
+  fullName: 'team/grave',
+  private: true,
+  accessible: true,
+  autoIssues: false,
+  publicConfirmed: false,
+};
+
+function testApi(linked: unknown = null) {
+  return createDaemonApi({
+    async get() {
+      throw new Error('unexpected request');
+    },
+    async post(path, _body, schema) {
+      if (path === '/internal/github/repository') return schema.parse(linked);
+      if (path === '/internal/context') return schema.parse(facts.policy);
+      if (path === '/internal/hauntings/context') {
+        return schema.parse({
+          incident: facts.incident,
+          category: facts.category,
+          deploymentId: facts.deploymentId,
+          detections: [
+            {
+              id: 'signal-1',
+              projectId: caller.projectId,
+              eventId: envelope.id,
+              traceId: envelope.traceId,
+              rule: 'runtime.oom',
+              service: 'checkout',
+              severity: 'critical',
+              fingerprint: envelope.fingerprint,
+              message: 'Out of memory',
+              observedAt: envelope.observedAt,
+            },
+          ],
+        });
+      }
+      throw new Error('unexpected request');
+    },
+  });
+}
+
+const api = testApi();
 
 test('a fix cannot select a repository without a grant for its Project', async () => {
   const unlinked = PolicySchema.parse({
@@ -72,6 +89,48 @@ test('a fix selects a repository granted to its Project', async () => {
     github: { repos: policy.github.repos.map((repo) => ({ ...repo, projectIds: ['project-2'] })) },
   });
   await expect(contextClient(api, foreign)(caller, snapshot)).rejects.toMatchObject({
+    failure: 'invalid_context',
+  });
+});
+
+test('a stored Project link grants a configured repository and supplies its installation id', async () => {
+  const global = PolicySchema.parse({
+    ...policy,
+    github: { repos: policy.github.repos.map(({ projectIds: _projectIds, ...repo }) => repo) },
+  });
+  const result = await contextClient(testApi(linkedRepository), global)(caller, snapshot);
+  expect(result.repo.repo).toBe('team/grave');
+  expect(result.installationId).toBe(98765);
+});
+
+test('lost access and conflicting grants fail closed', async () => {
+  await expect(
+    contextClient(testApi({ ...linkedRepository, accessible: false }), policy)(caller, snapshot),
+  ).rejects.toMatchObject({ failure: 'invalid_context' });
+  await expect(
+    contextClient(testApi({ ...linkedRepository, fullName: 'other/repo' }), policy)(
+      caller,
+      snapshot,
+    ),
+  ).rejects.toMatchObject({ failure: 'invalid_context' });
+});
+
+test('a stored link cannot bypass missing or ambiguous repository policy', async () => {
+  const missing = PolicySchema.parse({ ...policy, github: { repos: [] } });
+  await expect(
+    contextClient(testApi(linkedRepository), missing)(caller, snapshot),
+  ).rejects.toMatchObject({
+    failure: 'invalid_context',
+  });
+  const first = policy.github.repos[0];
+  if (first === undefined) throw new Error('Missing fixture repository');
+  const ambiguous = PolicySchema.parse({
+    ...policy,
+    github: { repos: [{ ...first }, { ...first, branchPrefix: 'other/' }] },
+  });
+  await expect(
+    contextClient(testApi(linkedRepository), ambiguous)(caller, snapshot),
+  ).rejects.toMatchObject({
     failure: 'invalid_context',
   });
 });
@@ -136,6 +195,7 @@ test('recovery does not access a repository after its Project grant is removed',
   };
   let recovered = 0;
   let recoveredHash: string | undefined;
+  let recoveredInstallation: number | undefined;
   const runtime = createDaemonApi({
     async get() {
       throw new Error('unexpected request');
@@ -150,26 +210,35 @@ test('recovery does not access a repository after its Project grant is removed',
     throw new Error('unexpected request');
   };
   const unlinked = PolicySchema.parse({ ...policy, github: { repos: [] } });
+  let selectedPolicy = unlinked;
+  const repositories: ResolveRepository = async (projectId, service) => {
+    const repo = projectRepository(selectedPolicy, projectId, service);
+    return repo === undefined ? undefined : { policy: repo };
+  };
   const options = {
     agents: [],
     runtime,
     policy: unlinked,
     context: unavailable,
+    repositories,
     model: { generateText: unavailable },
     audit: async () => {},
     execute: unavailable,
-    recover: async (intent: PublicationIntent) => {
+    recover: async (intent: PublicationIntent, installationId?: number) => {
       recovered++;
       recoveredHash = intent.treeHash;
+      recoveredInstallation = installationId;
       return undefined;
     },
   };
   const result = await replayWork(options, caller, 'work-1', { kind: 'fix_now', body: {} });
   expect(result).toEqual(prior);
   expect(recovered).toBe(0);
+  selectedPolicy = policy;
   await replayWork({ ...options, policy }, caller, 'work-1', { kind: 'fix_now', body: {} });
   expect(recovered).toBe(1);
   expect(recoveredHash).toBe(publication.treeHash);
+  expect(recoveredInstallation).toBeUndefined();
   pending.activeAttempt.baseSha = 'different-base';
   await replayWork({ ...options, policy }, caller, 'work-1', { kind: 'fix_now', body: {} });
   expect(recovered).toBe(1);

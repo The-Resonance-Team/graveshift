@@ -71,6 +71,7 @@ describe('private GitHub repository boundary', () => {
       installationId: '456',
       fullName: 'example/repo',
       private: true,
+      accessible: true,
       autoIssues: false,
       publicConfirmed: false,
     };
