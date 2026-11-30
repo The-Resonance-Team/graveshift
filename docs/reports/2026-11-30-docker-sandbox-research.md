@@ -237,9 +237,13 @@ restart-managed service, and admission does not yet prove that a supervisor is
 running. Recovery removes a recorded workspace only under the approved root and
 only if its filesystem identity matches. The journal remains until both the
 sandbox and workspace are removed; a replaced workspace is preserved and blocks
-admission. The local adapter rejects a configured `shell` shortcut, but the kit
-is still resolved through a mutable default; its kit and image provenance must
-be pinned and checked before the adapter is enabled.
+admission. The local adapter now uses an explicit shell image digest, inspects
+the resolved kit against a strict expected shape, and requests `--pull never`.
+It also rejects a configured `shell` shortcut. A real local adapter probe
+created the pinned sandbox, ran Git, removed the sandbox, and confirmed its
+absence. This is a content pin and a local behavior check, not independent
+signature or supply-chain verification of the image. An operator must review
+the digest before deployment and qualify any replacement image.
 
 In a local integration probe, a separate supervisor was started before a real
 recorded sandbox. The sandbox's creator process was killed, and the supervisor

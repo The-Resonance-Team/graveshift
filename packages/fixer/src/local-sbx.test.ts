@@ -2,13 +2,26 @@ import { expect, test } from 'bun:test';
 
 import { createSbxClient } from './local-sbx';
 
+const kitRef =
+  'docker.io/sbx/shell@sha256:c7879526bf4198df93ba9adcd000225592d161bc831f310989adb00aaa267ff0';
+const kit = JSON.stringify({
+  schemaVersion: '3',
+  kind: 'sandbox',
+  name: 'shell',
+  sandbox: {
+    image: kitRef,
+    entrypoint: ['bash'],
+    command: { default: ['-c', 'exec "$@"', 'bash', 'bash', '-l'] },
+  },
+});
+
 test('local sandbox creation requests deny-all with shared skills and MCP disabled', async () => {
   const calls: string[][] = [];
   const client = createSbxClient(async (args) => {
     calls.push([...args]);
     return {
       exitCode: 0,
-      stdout: args.includes('settings') ? '{"value":""}' : '',
+      stdout: args.includes('settings') ? '{"value":""}' : args.includes('inspect') ? kit : '',
       timedOut: false,
     };
   });
@@ -16,6 +29,7 @@ test('local sandbox creation requests deny-all with shared skills and MCP disabl
   await client.create('graveshift-123', '/private/work', 1000);
   expect(calls).toEqual([
     ['--no-input', 'settings', 'get', 'kit.shortcuts.shell', '--json'],
+    ['--no-input', 'kit', 'inspect', kitRef, '--resolved', '--format', 'json'],
     [
       '--no-input',
       'create',
@@ -32,7 +46,9 @@ test('local sandbox creation requests deny-all with shared skills and MCP disabl
       '2g',
       '--cpus',
       '2',
-      'shell',
+      '--pull',
+      'never',
+      kitRef,
       '/private/work',
     ],
   ]);
@@ -96,6 +112,30 @@ test('a configured shell kit shortcut blocks sandbox creation', async () => {
   const client = createSbxClient(async (args) => {
     if (args.includes('create')) created = true;
     return { exitCode: 0, stdout: '{"value":"example/unknown-kit:latest"}', timedOut: false };
+  });
+  await expect(client.create('graveshift-123', '/private/work', 1000)).rejects.toMatchObject({
+    code: 'SANDBOX_UNAVAILABLE',
+  });
+  expect(created).toBe(false);
+});
+
+test('a kit with unexpected sandbox authority cannot start a sandbox', async () => {
+  let created = false;
+  const client = createSbxClient(async (args) => {
+    if (args.includes('create')) created = true;
+    if (args.includes('inspect')) {
+      return {
+        exitCode: 0,
+        timedOut: false,
+        stdout: JSON.stringify({
+          schemaVersion: '3',
+          kind: 'sandbox',
+          name: 'shell',
+          sandbox: { image: 'attacker/image:latest', credentials: ['host'] },
+        }),
+      };
+    }
+    return { exitCode: 0, timedOut: false, stdout: '{"value":""}' };
   });
   await expect(client.create('graveshift-123', '/private/work', 1000)).rejects.toMatchObject({
     code: 'SANDBOX_UNAVAILABLE',

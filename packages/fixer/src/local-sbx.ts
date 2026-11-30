@@ -8,6 +8,37 @@ import type { CommandResult } from './sandbox';
 
 export type SbxInvoke = (argv: readonly string[], timeoutMs: number) => Promise<CommandResult>;
 
+const SHELL_KIT =
+  'docker.io/sbx/shell@sha256:c7879526bf4198df93ba9adcd000225592d161bc831f310989adb00aaa267ff0';
+const ShellKit = z
+  .object({
+    schemaVersion: z.literal('3'),
+    kind: z.literal('sandbox'),
+    name: z.literal('shell'),
+    displayName: z.string().optional(),
+    description: z.string().optional(),
+    sourceURL: z.string().optional(),
+    licenses: z.array(z.string()).optional(),
+    sandbox: z
+      .object({
+        image: z.literal(SHELL_KIT),
+        entrypoint: z.tuple([z.literal('bash')]),
+        command: z
+          .object({
+            default: z.tuple([
+              z.literal('-c'),
+              z.literal('exec "$@"'),
+              z.literal('bash'),
+              z.literal('bash'),
+              z.literal('-l'),
+            ]),
+          })
+          .strict(),
+      })
+      .strict(),
+  })
+  .strict();
+
 export function createSbxClient(invoke: SbxInvoke): LocalSandboxClient {
   async function exists(name: string): Promise<boolean> {
     try {
@@ -46,7 +77,21 @@ export function createSbxClient(invoke: SbxInvoke): LocalSandboxClient {
       } catch {
         throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox kit setting is unavailable');
       }
-      const remaining = Math.floor(timeoutMs - (performance.now() - start));
+      let remaining = Math.floor(timeoutMs - (performance.now() - start));
+      if (remaining < 1) throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox creation timed out');
+      try {
+        const kit = await invoke(
+          ['--no-input', 'kit', 'inspect', SHELL_KIT, '--resolved', '--format', 'json'],
+          Math.min(remaining, 10_000),
+        );
+        if (kit.timedOut || kit.exitCode !== 0 || Buffer.byteLength(kit.stdout) > 65_536) {
+          throw new Error('invalid sandbox kit');
+        }
+        ShellKit.parse(JSON.parse(kit.stdout));
+      } catch {
+        throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox kit is not qualified');
+      }
+      remaining = Math.floor(timeoutMs - (performance.now() - start));
       if (remaining < 1) throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox creation timed out');
       const result = await invoke(
         [
@@ -65,7 +110,9 @@ export function createSbxClient(invoke: SbxInvoke): LocalSandboxClient {
           '2g',
           '--cpus',
           '2',
-          'shell',
+          '--pull',
+          'never',
+          SHELL_KIT,
           root,
         ],
         remaining,
