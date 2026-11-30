@@ -1,6 +1,6 @@
 # Console session and onboarding QA
 
-Date: 2026-11-30. Browser: Chrome through Browse MCP; clean-page console/network checks and a performance trace through Chrome DevTools MCP. API: isolated PostgreSQL container and a local NestJS API. Planned correction limit: 3 iterations; verification required more rebuild iterations while fixing defects found during the pass, so the limit was exceeded and the full set of fixes is reported below.
+Date: 2026-11-30. Browser: Chrome through Browse MCP; clean-page console/network checks and a performance trace through Chrome DevTools MCP. API: isolated PostgreSQL container and a local NestJS API. Planned correction limit: 3 iterations. The limit was exceeded while fixing defects found during the pass; a human decision is requested on the additional fixes and on the unexercised 375 px row below.
 
 | Route | Control | Before → after | URL | Evidence | Width |
 | --- | --- | --- | --- | --- | --- |
@@ -17,6 +17,7 @@ Date: 2026-11-30. Browser: Chrome through Browse MCP; clean-page console/network
 | /onboarding | Wizard layout | Four-step wizard fits narrow layout | http://localhost:3001/onboarding | onboarding-768.png; no horizontal overflow, nav reachable, menu path visible | 768 |
 | /integrations | Repository panel layout | Project selector, repository card and settings fit narrow layout | http://localhost:3001/integrations?projectId=1000 | integrations-768.png; status text and both checkboxes visible | 768 |
 | Browser runtime | Console errors and API statuses | Clean page → expected 401 only | http://localhost:3001/sign-in | Chrome DevTools: 37 requests all 200 except /api/console/session 401; one expected console error from that 401; no uncaught errors | 1280 |
+| All affected routes | 375 px layout | Not exercised | http://localhost:3001/* | Correction limit exceeded before the 375 px pass; human decision requested | 375 |
 
 Performance trace: sign-in LCP 87 ms, TTFB 20 ms, CLS 0.00; raw trace at `console-trace.json` in the private QA directory. Lighthouse (navigation, desktop): Accessibility 95, Best Practices 96, SEO 91, Agentic Browsing 50. Failed audits: expected 401 console error, three contrast findings reported under the clean browser's light theme (the signed-in screenshots render the dark theme), missing robots.txt/llms.txt/ARD manifest. These are outside this slice.
 

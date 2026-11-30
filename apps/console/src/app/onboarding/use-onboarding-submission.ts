@@ -7,7 +7,7 @@ import { createOrganization, createProject, onboardOrganization } from '../../li
 import type { AccountProfile } from '../../lib/account-schema';
 import { useChangePassword } from '../../lib/use-account';
 import { useGithubConnect } from '../../lib/use-github-repositories';
-import { organizationsKey, sessionKey } from '../../lib/query-keys';
+import { applyOnboardingEvent } from '../../lib/data/onboarding-cache';
 import type { OnboardingStepKey, OnboardingValues } from './onboarding-schema';
 
 function errorMessage(error: unknown) {
@@ -64,11 +64,11 @@ export function useOnboardingSubmission(options: {
           const orgId = 'account' in result ? result.account.organizations[0]?.orgId : result.id;
           if (orgId === undefined) return;
           form.setValue('organizationId', orgId);
-          if ('account' in result) {
-            queryClient.setQueryData(sessionKey, { account: result.account });
-          }
-          await queryClient.invalidateQueries({ queryKey: sessionKey });
-          await queryClient.invalidateQueries({ queryKey: organizationsKey(account.id) });
+          applyOnboardingEvent(queryClient, {
+            type: 'organizationCreated',
+            accountId: account.id,
+            ...('account' in result ? { account: result.account } : {}),
+          });
         }
         goTo(form.getValues('activeStep') + 1);
         return;
@@ -81,7 +81,7 @@ export function useOnboardingSubmission(options: {
             slug: values.projectSlug.trim(),
           });
           form.setValue('projectId', created.projectId);
-          await queryClient.invalidateQueries({ queryKey: organizationsKey(account.id) });
+          applyOnboardingEvent(queryClient, { type: 'projectCreated', accountId: account.id });
         }
         goTo(form.getValues('activeStep') + 1);
         return;

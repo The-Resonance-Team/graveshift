@@ -215,4 +215,44 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
       issueNumber: 42,
     });
   });
+
+  test('work arriving during an App outage is stored as blocked and resumes after reconnection', async () => {
+    await service.settings(accountId, {
+      projectId: '1001',
+      service: 'api',
+      autoIssues: true,
+      confirmPublic: true,
+    });
+    await db.workItem.create({
+      data: { ...workItemData('1001', 'work-outage'), service: 'api', diagnosis },
+    });
+    await db.githubRepository.update({ where: { id: repositoryId }, data: { accessible: false } });
+    await db.$transaction((tx) =>
+      service.ensureInTx(tx, {
+        projectId: '1001',
+        item: { ...item(), id: 'work-outage' },
+        diagnosis,
+      }),
+    );
+    expect(
+      await db.githubIssueLink.findUniqueOrThrow({
+        where: { projectId_workItemId: { projectId: '1001', workItemId: 'work-outage' } },
+      }),
+    ).toMatchObject({ state: 'blocked' });
+    expect(client.createIssue).not.toHaveBeenCalled();
+
+    await db.githubRepository.update({ where: { id: repositoryId }, data: { accessible: true } });
+    await service.settings(accountId, {
+      projectId: '1001',
+      service: 'api',
+      autoIssues: true,
+      confirmPublic: true,
+    });
+    await service.processPending();
+    expect(
+      await db.githubIssueLink.findUniqueOrThrow({
+        where: { projectId_workItemId: { projectId: '1001', workItemId: 'work-outage' } },
+      }),
+    ).toMatchObject({ state: 'open', issueNumber: 42 });
+  });
 });

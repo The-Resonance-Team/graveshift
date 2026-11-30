@@ -38,13 +38,7 @@ export class GithubSyncRepo {
       include: { repository: true },
     });
     const repo = link?.repository;
-    if (
-      repo === undefined ||
-      !repo.accessible ||
-      !repo.autoIssues ||
-      (!repo.private && !repo.publicConfirmed)
-    )
-      return;
+    if (repo === undefined || !repo.autoIssues || (!repo.private && !repo.publicConfirmed)) return;
     const marker = issueMarker(input.projectId, input.item.id);
     await tx.githubIssueLink.createMany({
       data: {
@@ -53,6 +47,7 @@ export class GithubSyncRepo {
         repositoryId: repo.id,
         incidentId: input.diagnosis.incidentId,
         marker,
+        state: repo.accessible ? 'pending' : 'blocked',
         issueTitle: issueTitle(input.item),
         issueBody: issueBody({ ...input, marker }),
       },

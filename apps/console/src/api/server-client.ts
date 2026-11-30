@@ -1,5 +1,6 @@
 import 'server-only';
 
+import axios from 'axios';
 import { z } from 'zod';
 
 export interface ApiResult<T> {
@@ -17,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-function apiBaseUrl() {
+function apiOrigin() {
   const value = process.env.GRAVESHIFT_API_URL ?? 'http://127.0.0.1:3000';
   const url = new URL(value);
   if (
@@ -30,7 +31,7 @@ function apiBaseUrl() {
   ) {
     throw new Error('GRAVESHIFT_API_URL must be an HTTP(S) origin');
   }
-  return url;
+  return url.origin;
 }
 
 export async function apiRequest<T>(
@@ -46,34 +47,27 @@ export async function apiRequest<T>(
   if (!path.startsWith('/api/') || path.startsWith('//')) {
     throw new Error('API path must stay inside /api');
   }
-  const url = new URL(path, apiBaseUrl());
-  if (input.query !== undefined) url.search = input.query.toString();
-  const headers = new Headers({ Accept: 'application/json' });
-  if (input.token !== undefined) headers.set('Authorization', `Bearer ${input.token}`);
-  if (input.body !== undefined) headers.set('Content-Type', 'application/json');
-
-  let response: Response;
   try {
-    response = await fetch(url, {
+    const response = await axios.request<unknown>({
+      baseURL: apiOrigin(),
+      url: path,
       method: input.method ?? 'GET',
-      headers,
-      body: input.body === undefined ? null : JSON.stringify(input.body),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10_000),
+      params: input.query === undefined ? undefined : Object.fromEntries(input.query),
+      headers: {
+        Accept: 'application/json',
+        ...(input.token === undefined ? {} : { Authorization: `Bearer ${input.token}` }),
+        ...(input.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      data: input.body,
+      timeout: 10_000,
+      validateStatus: () => true,
     });
-  } catch {
+    if (response.status >= 400) {
+      throw new ApiError(response.status, 'The Graveshift API rejected the request');
+    }
+    return { data: schema.parse(response.data), status: response.status };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(502, 'The Graveshift API could not be reached');
   }
-
-  const text = await response.text();
-  let body: unknown = null;
-  if (text !== '') {
-    try {
-      body = JSON.parse(text);
-    } catch {
-      body = null;
-    }
-  }
-  if (!response.ok) throw new ApiError(response.status, 'The Graveshift API rejected the request');
-  return { data: schema.parse(body), status: response.status };
 }

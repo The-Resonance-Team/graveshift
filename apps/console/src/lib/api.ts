@@ -9,12 +9,7 @@ import type {
   LoginInput,
   RegisterInput,
 } from './api-types';
-import type {
-  GithubRepositoryLink,
-  GithubRepositoryList,
-  Organization,
-  Project,
-} from './console-types';
+import type { GithubRepositoryList, Organization, Project } from './console-types';
 
 export async function signIn(input: LoginInput) {
   const { data } = await api.post<{ account: AccountProfile }>('/auth/login', input);
@@ -85,5 +80,3 @@ export async function updateGithubIssueSettings(input: GithubIssueSettingsInput)
   const { data } = await api.post<{ updated: true }>('/github/issue-settings', input);
   return data;
 }
-
-export type { GithubRepositoryLink };
