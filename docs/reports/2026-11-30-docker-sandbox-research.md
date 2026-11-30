@@ -282,8 +282,10 @@ results. A new authenticated delivery can therefore run a revision that becomes
 current again. An uncertain attempt still blocks all later work and retains its
 owner. A trusted reconciler must confirm sandbox deletion before it moves that
 attempt to `blocked`; a blocked revision requires another reconciliation before
-it can run again. This adds a recovery operation, not automatic orphan
-reconciliation. The broker service and its reconciliation caller are still
+it can run again. A trusted reconciler can move an uncertain attempt directly
+to `stale` for later signed admission, or to `blocked`. Blocked rows retain their
+owner for a later trusted release but do not consume admission capacity. This
+adds a recovery operation, not automatic orphan reconciliation. The broker service and its reconciliation caller are still
 missing, so no production job can be released by this change alone. The queue accepts an
 explicit attempt limit and defaults to one. It is not safe to raise that limit
 until each attempt owns a separate daemon and the local per-daemon admission is
@@ -313,5 +315,6 @@ late sandbox may have been created; a trusted opener may release it only when
 failure occurred before any sandbox could be started. A competing journal now
 fails as a pre-admission condition, so verification can remove that attempt's
 untracked workspace. A failure while writing or syncing the journal remains
-uncertain and preserves the workspace. The local opener does not delete the
+uncertain and preserves the workspace. Journal close failures are also classified
+as uncertain after synchronization. The local opener does not delete the
 workspace itself.

@@ -16,10 +16,11 @@ export async function createLocalAdmission(
   state: string,
   path: string,
   value: unknown,
+  openFile: (path: string, flags: string | number, mode?: number) => ReturnType<typeof open> = open,
 ): Promise<void> {
   let file;
   try {
-    file = await open(path, 'wx', 0o600);
+    file = await openFile(path, 'wx', 0o600);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
       throw new PreAdmissionFailure('sandbox admission is already occupied');
@@ -31,7 +32,9 @@ export async function createLocalAdmission(
   } catch {
     throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox admission is uncertain');
   } finally {
-    await file.close();
+    await file.close().catch(() => {
+      throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox admission close is uncertain');
+    });
   }
 }
 
@@ -49,10 +52,11 @@ export async function writeLocalJournal(
   state: string,
   path: string,
   content: string,
+  openFile: (path: string, flags: string | number, mode?: number) => ReturnType<typeof open> = open,
 ): Promise<void> {
   let file;
   try {
-    file = await open(path, 'wx', 0o600);
+    file = await openFile(path, 'wx', 0o600);
   } catch {
     throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox journal could not be created');
   }
@@ -61,6 +65,8 @@ export async function writeLocalJournal(
   } catch {
     throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox journal write is uncertain');
   } finally {
-    await file.close();
+    await file.close().catch(() => {
+      throw new FixerFault('SANDBOX_UNAVAILABLE', 'sandbox journal close is uncertain');
+    });
   }
 }

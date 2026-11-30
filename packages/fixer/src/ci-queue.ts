@@ -26,7 +26,7 @@ export function createCiQueue(db: Database, limit = 100, attemptLimit = 1) {
       seq INTEGER PRIMARY KEY,
       job_key TEXT NOT NULL UNIQUE,
       payload TEXT NOT NULL,
-      state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'uncertain', 'stale', 'done', 'blocked')),
+      state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'uncertain', 'stale', 'blocked', 'done')),
       owner TEXT
     ) STRICT;
   `);
@@ -50,7 +50,11 @@ export function createCiQueue(db: Database, limit = 100, attemptLimit = 1) {
     const count = z
       .object({ total: z.number().int().nonnegative() })
       .parse(
-        db.query("SELECT COUNT(*) AS total FROM sandbox_ci_jobs WHERE state != 'done'").get(),
+        db
+          .query(
+            "SELECT COUNT(*) AS total FROM sandbox_ci_jobs WHERE state NOT IN ('blocked', 'done')",
+          )
+          .get(),
       ).total;
     if (count >= limit) throw new Error('broker queue is full');
     db.query("INSERT INTO sandbox_ci_jobs (job_key, payload, state) VALUES (?, ?, 'queued')").run(
@@ -100,9 +104,9 @@ export function createCiQueue(db: Database, limit = 100, attemptLimit = 1) {
       if (ciJobKey(job) !== job.jobKey) throw new Error('broker job identity is invalid');
       const result = db
         .query(
-          "UPDATE sandbox_ci_jobs SET state = ?, owner = NULL WHERE job_key = ? AND owner = ? AND state IN ('running', 'uncertain')",
+          "UPDATE sandbox_ci_jobs SET state = ?, owner = CASE WHEN ? IN ('stale', 'blocked') THEN owner ELSE NULL END WHERE job_key = ? AND owner = ? AND state IN ('running', 'uncertain', 'blocked')",
         )
-        .run(status === 'blocked' ? 'blocked' : 'done', job.jobKey, claim.owner);
+        .run(status, status, job.jobKey, claim.owner);
       if (result.changes !== 1) throw new Error('broker claim is not owned');
     },
     finish(claim: CiClaim, status: 'published' | 'stale' | 'uncertain'): void {
