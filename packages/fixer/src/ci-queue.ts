@@ -11,9 +11,12 @@ export interface CiClaim {
   readonly owner: string;
 }
 
-export function createCiQueue(db: Database, limit = 100) {
+export function createCiQueue(db: Database, limit = 100, attemptLimit = 1) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10_000) {
     throw new Error('broker queue limit is invalid');
+  }
+  if (!Number.isSafeInteger(attemptLimit) || attemptLimit < 1 || attemptLimit > limit) {
+    throw new Error('broker attempt limit is invalid');
   }
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -57,13 +60,16 @@ export function createCiQueue(db: Database, limit = 100) {
     return true;
   });
   const claimTx = db.transaction((): CiClaim | null => {
-    if (
-      db
-        .query("SELECT 1 FROM sandbox_ci_jobs WHERE state IN ('running', 'uncertain') LIMIT 1")
-        .get()
-    ) {
-      return null;
-    }
+    const active = z
+      .object({ total: z.number().int().nonnegative() })
+      .parse(
+        db
+          .query(
+            "SELECT COUNT(*) AS total FROM sandbox_ci_jobs WHERE state IN ('running', 'uncertain')",
+          )
+          .get(),
+      ).total;
+    if (active >= attemptLimit) return null;
     const row = db
       .query(
         "SELECT job_key, payload FROM sandbox_ci_jobs WHERE state = 'queued' ORDER BY seq LIMIT 1",

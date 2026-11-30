@@ -57,14 +57,14 @@ test('ignores invalid prices and measurements when comparing sizes', () => {
   ).toBe('small');
 });
 
-test('tries the next larger priced size on a later run after a timeout', () => {
-  expect(
+test('does not choose an unmeasured larger size after a timeout', () => {
+  expect(() =>
     chooseSandboxSize({
       rates: { small: 0.00003889, medium: 0.00007778, large: 0.00015556 },
       deadlineMs: 900_000,
       history: [{ size: 'small', durationMs: 900_000, outcome: 'timeout' }],
     }),
-  ).toBe('medium');
+  ).toThrow();
 });
 
 test('does not repeat a timed-out size when no larger size is available', () => {

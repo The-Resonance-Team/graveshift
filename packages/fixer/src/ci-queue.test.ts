@@ -9,6 +9,7 @@ import { expect, test } from 'bun:test';
 
 import { createCiBroker } from './ci-broker';
 import { createCiQueue } from './ci-queue';
+import { ciJobKey } from './ci-job';
 
 test('a stale replay cannot reset a blocked revision without trusted reconciliation', async () => {
   const db = new Database(':memory:', { strict: true });
@@ -45,6 +46,42 @@ test('a stale replay cannot reset a blocked revision without trusted reconciliat
     queue.finish(claim, 'uncertain');
     queue.reconcile(claim, 'blocked');
     expect((await admit('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')).status).toBe(202);
+    expect(queue.claim()).toBeNull();
+  } finally {
+    db.close();
+  }
+});
+
+test('the daemon attempt limit is configurable without allowing uncertain work', async () => {
+  const db = new Database(':memory:', { strict: true });
+  try {
+    const queue = createCiQueue(db, 4, 2);
+    const base = {
+      installationId: 12,
+      repositoryId: 34,
+      repository: 'owner/project',
+      deliveryId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      headSha: 'a'.repeat(40),
+    };
+    const enqueue = (pullNumber: number) =>
+      queue.enqueue({
+        ...base,
+        pullNumber,
+        jobKey: ciJobKey({ ...base, pullNumber }),
+      });
+    expect(
+      queue.enqueue({ ...base, pullNumber: 1, jobKey: ciJobKey({ ...base, pullNumber: 1 }) }),
+    ).resolves.toBe(true);
+    expect(enqueue(2)).resolves.toBe(true);
+    const first = queue.claim();
+    if (!first) throw new Error('first job missing');
+    const second = queue.claim();
+    if (!second) throw new Error('second job missing');
+    expect(queue.claim()).toBeNull();
+    queue.finish(second, 'published');
+    expect(enqueue(3)).resolves.toBe(true);
+    expect(queue.claim()).not.toBeNull();
+    queue.finish(first, 'uncertain');
     expect(queue.claim()).toBeNull();
   } finally {
     db.close();
