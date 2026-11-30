@@ -18,6 +18,10 @@ type RuntimeClaim = z.infer<typeof RuntimeClaimSchema>;
 type RuntimeCompletion = z.infer<typeof RuntimeCompletionSchema>;
 
 export const PROJECT = '123';
+export const emulatePolicy = {
+  ...policy,
+  github: { repos: policy.github.repos.map((repo) => ({ ...repo, projectIds: [PROJECT] })) },
+};
 export const INTERNAL_TOKEN = 'graveshift-emulate-internal-token-000000';
 export const EVENT_TOKEN = 'graveshift-emulate-event-key-000000';
 
@@ -30,7 +34,7 @@ export function apiSeed() {
   const boot = BootConfigSchema.parse({
     projectIds: [PROJECT],
     agents: [agent()],
-    policy,
+    policy: emulatePolicy,
     natsStream: 'GRAVESHIFT_EVENTS',
     gateway: {
       globalDailyBudgetUsd: 10,

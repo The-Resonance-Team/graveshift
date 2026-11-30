@@ -6,6 +6,7 @@ import type { Policy } from '@graveshift/policy';
 import type { WorkCaller, WorkSnapshot } from '@graveshift/work';
 
 import type { DaemonApi } from './api/client';
+import { projectRepository } from './repository-access';
 
 export interface FixContext {
   diagnosis: Diagnosis;
@@ -36,11 +37,8 @@ export function contextClient(api: DaemonApi, policy: Policy, envMode?: string):
       throw new ContextFailure('invalid_context');
     }
     const diagnosis = checked.data;
-    const repos = policy.github.repos.filter((repo) =>
-      repo.services.includes(snapshot.item.service),
-    );
-    const repo = repos[0];
-    if (repos.length !== 1 || repo === undefined) throw new ContextFailure('invalid_context');
+    const repo = projectRepository(policy, caller.projectId, snapshot.item.service);
+    if (repo === undefined) throw new ContextFailure('invalid_context');
     const ref = {
       projectId: caller.projectId,
       service: snapshot.item.service,

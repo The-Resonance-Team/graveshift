@@ -74,6 +74,7 @@ policy:
   github:
     repos:
       - repo: 'xiro/haunted-candy-shop'
+        projectIds: [] # Add the numeric Project IDs authorized to use this repository.
         services: ['api', 'worker']
         baseBranch: main
         branchPrefix: 'graveshift/'

@@ -4,8 +4,8 @@ import { createEmulator } from 'emulate';
 import { createDaemonApi } from '../../apps/daemon/src/api/client';
 import { createPrivateApi } from '../../apps/daemon/src/api/transport';
 import { contextClient } from '../../apps/daemon/src/fix-context';
-import { caller, diagnosis, item, policy } from '../../apps/daemon/src/flow-fixtures';
-import { apiEmulator, apiSeed, INTERNAL_TOKEN, PROJECT } from './graveshift-api';
+import { caller, diagnosis, item } from '../../apps/daemon/src/flow-fixtures';
+import { apiEmulator, apiSeed, emulatePolicy, INTERNAL_TOKEN, PROJECT } from './graveshift-api';
 
 const opened: Array<{ close(): Promise<void> }> = [];
 afterEach(async () => {
@@ -61,7 +61,7 @@ test('Fix context rejects inconsistent facts after both HTTP responses have been
   seed.facts.confidence = 0.1;
   const { client } = await open(seed);
   await expect(
-    contextClient(client, policy)(
+    contextClient(client, emulatePolicy)(
       { ...caller, projectId: PROJECT },
       { item: item(), version: 1, diagnosis },
     ),

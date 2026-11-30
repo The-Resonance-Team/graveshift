@@ -101,6 +101,7 @@ export {
   FixAttemptStateSchema,
   PublicationIntentSchema,
   PublicationSchema,
+  RecordedPublicationSchema,
   WorkSnapshotSchema,
 } from './state';
 export type { FixAttempt, FixAttemptState, PublicationIntent, WorkSnapshot } from './state';

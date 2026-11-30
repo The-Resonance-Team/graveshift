@@ -15,6 +15,33 @@ const pr = {
 describe.skipIf(!dbTestEnabled)('Postgres Work item publication', () => {
   const fixture = setupWorkDatabase();
 
+  test('a recorded PR retains its verified intent and cannot be replaced', async () => {
+    const verified = { ...intent, treeHash: 'a'.repeat(64) };
+    await fixture.claim();
+    await fixture.repo.beginPublication({
+      caller: workCaller(),
+      id: 'work-1',
+      input: { ...attemptFence(await fixture.read()), intent: verified },
+    });
+    const recorded = await fixture.repo.recordPublication({
+      caller: workCaller(),
+      id: 'work-1',
+      input: { ...attemptFence(await fixture.read()), pr, baseSha: intent.baseSha },
+    });
+    expect(recorded.activeAttempt?.publication).toEqual({ intent: verified, pr });
+    await expect(
+      fixture.repo.recordPublication({
+        caller: workCaller(),
+        id: 'work-1',
+        input: {
+          ...attemptFence(recorded),
+          pr: { ...pr, headSha: 'different-head' },
+          baseSha: intent.baseSha,
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_OUTCOME' });
+  });
+
   test('a saved publication intent blocks another claim until reconciliation', async () => {
     await fixture.claim();
     const publishing = await fixture.repo.beginPublication({
@@ -198,6 +225,6 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item publication', () => {
       append.mockRestore();
     }
     expect((await fixture.read()).item.draftPr).toEqual(pr);
-    expect((await fixture.read()).activeAttempt?.publication).toEqual(pr);
+    expect((await fixture.read()).activeAttempt?.publication).toEqual({ intent, pr });
   });
 });

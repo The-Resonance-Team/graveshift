@@ -364,6 +364,7 @@ export interface operations {
               github: {
                 repos: {
                     repo: string;
+                    projectIds?: string[];
                     services: string[];
                     baseBranch: string;
                     branchPrefix: string;

@@ -45,6 +45,7 @@ export const PolicySchema = z
       repos: z.array(
         z.object({
           repo: z.string().min(1),
+          projectIds: strings.optional(),
           services: strings,
           baseBranch: z.string().min(1),
           branchPrefix: z.string().min(1),

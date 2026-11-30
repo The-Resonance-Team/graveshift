@@ -6,8 +6,8 @@ import { createPrivateApi } from '../../apps/daemon/src/api/transport';
 import { createAudit } from '../../apps/daemon/src/audit';
 import { loadBootConfig } from '../../apps/daemon/src/boot-config';
 import { contextClient } from '../../apps/daemon/src/fix-context';
-import { caller, diagnosis, item, policy } from '../../apps/daemon/src/flow-fixtures';
-import { apiEmulator, INTERNAL_TOKEN, PROJECT } from './graveshift-api';
+import { caller, diagnosis, item } from '../../apps/daemon/src/flow-fixtures';
+import { apiEmulator, emulatePolicy, INTERNAL_TOKEN, PROJECT } from './graveshift-api';
 
 test('a private client writes and reads a Haunting through HTTP, then reset restores the seed', async () => {
   const server = await createEmulator({ service: apiEmulator, port: 0 });
@@ -79,7 +79,7 @@ test('the Fix context resolves the deployed commit and Project-scoped policy fac
     createPrivateApi({ origin: server.url, token: INTERNAL_TOKEN, timeoutMs: 1000 }),
   );
   try {
-    const resolved = await contextClient(client, policy)(
+    const resolved = await contextClient(client, emulatePolicy)(
       { ...caller, projectId: PROJECT },
       { item: item(), version: 1, diagnosis },
     );

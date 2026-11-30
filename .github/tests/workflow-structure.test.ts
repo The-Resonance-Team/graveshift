@@ -48,6 +48,25 @@ function callsReusableWorkflow(lines: string[]): boolean {
 }
 
 describe('CI workflows', () => {
+  test('CI and the trusted one-shot jobs install the pinned Bun canary', () => {
+    const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    const setup = readFileSync(join(root, '.github/actions/setup-bun/action.yml'), 'utf8');
+    const oneshot = workflows.find((workflow) => workflow.name === 'oneshot-reusable.yml');
+    const dockerfile = readFileSync(join(root, 'deploy/compose/bun.Dockerfile'), 'utf8');
+    const example = readFileSync(join(root, 'examples/haunted-candy-shop/Dockerfile'), 'utf8');
+
+    expect(packageJson.packageManager).toMatch(/^bun@\d+\.\d+\.\d+-canary\.\d+\.\d+$/);
+    expect(setup).toContain('packageManager');
+    expect(setup).toContain('bun --revision');
+    expect(setup).toContain('--no-script');
+    expect(oneshot?.content.match(/uses: \.\/trusted\/\.github\/actions\/setup-bun/g)).toHaveLength(
+      2,
+    );
+    const image = dockerfile.match(/^FROM (oven\/bun@sha256:[0-9a-f]{64})$/m)?.[1];
+    expect(image).toBeDefined();
+    expect(example).toContain(`FROM ${image}`);
+  });
+
   test('workflows exist', () => {
     expect(workflows.length).toBeGreaterThan(0);
   });
@@ -147,7 +166,7 @@ describe('CI workflows', () => {
 
   test('root tests, config and Bun changes run the CI gates', () => {
     const content = workflows.find((workflow) => workflow.name === 'ci.yml')?.content ?? '';
-    for (const input of ['tests/**', 'graveshift.config.yaml', 'bunfig.toml']) {
+    for (const input of ['tests/**', 'graveshift.config.yaml', 'bunfig.toml', '.bun-revision']) {
       expect(content).toContain(`- '${input}'`);
     }
   });

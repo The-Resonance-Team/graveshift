@@ -58,6 +58,9 @@ describe('installation credential refresh', () => {
     expect(String(requests[0]?.input)).toBe(
       'https://api.github.com/app/installations/9/access_tokens',
     );
+    expect(JSON.parse(String(requests[0]?.init?.body))).toEqual({
+      repositories: ['haunted-candy-shop'],
+    });
     const headers = new Headers(requests[0]?.init?.headers);
     expect(headers.get('accept')).toBe('application/vnd.github+json');
     const authorization = headers.get('authorization');
@@ -113,6 +116,7 @@ describe('installation credential refresh', () => {
       firstAuth.installationToken('owner/two'),
     ]);
     await waitForRequests(2);
+    expect(JSON.parse(String(requests[1]?.init?.body))).toEqual({ repositories: ['two'] });
     requests[1]?.response.resolve(tokenResponse('second-repo'));
     expect(await secondRepoRequests).toEqual(['second-repo', 'second-repo']);
     expect(await firstAuth.installationToken('owner/two')).toBe('second-repo');
@@ -177,4 +181,14 @@ describe('installation credential refresh', () => {
     await expect(auth.installationToken('other/repo')).rejects.toBeInstanceOf(GitHubAuthError);
     expect(requests).toHaveLength(0);
   });
+
+  test.each(['owner/', '/repo', 'owner/../repo', './repo', 'owner/..'])(
+    'a malformed mapped repository %s makes no credential request',
+    async (name) => {
+      const { fetchFn, requests } = controlledFetch();
+      const auth = createAppAuth({ ...options, installations: { [name]: 9 }, fetch: fetchFn });
+      await expect(auth.installationToken(name)).rejects.toBeInstanceOf(GitHubAuthError);
+      expect(requests).toHaveLength(0);
+    },
+  );
 });

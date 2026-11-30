@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5-canary.20261129.1",
   "workspaces": [
     "apps/api",
     "apps/console",

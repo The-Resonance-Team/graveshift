@@ -40,6 +40,7 @@ This file holds system-wide domain terms only. Each area's terms live in the `GL
 
 ## Configuration and integration
 
+- **Repository link** — The permission for one Project to use one source repository. Each Project needs its own link, even when Projects use the same repository.
 - **Agent Workspace** — the chat surface where an Account works with Agents on a task.
 - **Agent Runtime** — the system that coordinates Agents and their tools to carry out a task.
 - **Conversation** — one thread of messages and activity in the Agent Workspace, scoped to an Account and a Project.

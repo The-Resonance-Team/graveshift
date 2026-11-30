@@ -113,6 +113,7 @@ export const policy = PolicySchema.parse({
     repos: [
       {
         repo: 'team/grave',
+        projectIds: [caller.projectId, '12345'],
         services: ['checkout'],
         baseBranch: 'main',
         branchPrefix: 'fix/',

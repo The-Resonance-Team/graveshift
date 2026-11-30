@@ -45,6 +45,7 @@ jobs:
               - 'package.json'
               - 'bun.lock'
               - 'bunfig.toml'
+              - '.bun-revision'
               - 'tsconfig*.json'
               - '.oxlintrc.json'
               - '.oxfmtrc.json'

@@ -1,6 +1,7 @@
 import { PrRefSchema, type PrRef } from '@graveshift/core';
 import {
   PublicationIntentSchema,
+  RecordedPublicationSchema,
   triageResult,
   WorkError,
   type FixResult,
@@ -11,6 +12,7 @@ import {
 } from '@graveshift/work';
 
 import type { FixOptions } from './run-fix';
+import { projectRepository } from './repository-access';
 
 export type RecoverFix = (intent: PublicationIntent) => Promise<PrRef | undefined>;
 
@@ -37,25 +39,35 @@ async function reconcile(
       attemptId: attempt.id,
       attemptVersion: attempt.version,
     });
-    const recorded = PrRefSchema.safeParse(attempt.publication);
-    let pr = recorded.success ? recorded.data : undefined;
-    if (pr === undefined) {
-      const intent = PublicationIntentSchema.parse(attempt.publication);
-      await options.audit({
-        key: `fix:${attempt.id}:recover:${crypto.randomUUID()}`,
-        actor: attempt.agent,
-        type: 'fix.reconciliation',
-        ...(snapshot.diagnosis === undefined ? {} : { incidentId: snapshot.diagnosis.incidentId }),
-        payload: {
-          workItemId: id,
-          attemptId: attempt.id,
-          service: snapshot.item.service,
-          ...intent,
-        },
-      });
-      pr = await options.recover(intent);
-      if (pr === undefined || pr.repo !== intent.repo || pr.branch !== intent.branch) return prior;
-    }
+    const recorded = RecordedPublicationSchema.safeParse(attempt.publication);
+    const intent = PublicationIntentSchema.safeParse(
+      recorded.success ? recorded.data.intent : attempt.publication,
+    );
+    if (
+      !intent.success ||
+      intent.data.treeHash === undefined ||
+      intent.data.baseSha !== initial.baseSha
+    )
+      return prior;
+    const repo = projectRepository(options.policy, caller.projectId, snapshot.item.service);
+    if (repo === undefined || repo.repo !== intent.data.repo) return prior;
+    await options.audit({
+      key: `fix:${attempt.id}:recover:${crypto.randomUUID()}`,
+      actor: attempt.agent,
+      type: 'fix.reconciliation',
+      ...(snapshot.diagnosis === undefined ? {} : { incidentId: snapshot.diagnosis.incidentId }),
+      payload: {
+        workItemId: id,
+        attemptId: attempt.id,
+        service: snapshot.item.service,
+        ...intent.data,
+      },
+    });
+    const recovered = await options.recover(intent.data);
+    if (recovered === undefined) return prior;
+    const pr = PrRefSchema.parse(recovered);
+    if (pr.repo !== intent.data.repo || pr.branch !== intent.data.branch) return prior;
+    if (recorded.success && JSON.stringify(recorded.data.pr) !== JSON.stringify(pr)) return prior;
     const baseSha = initial.baseSha;
     snapshot = await options.runtime.recordPublication(caller, id, { ...fence(), pr, baseSha });
     const updated = snapshot.activeAttempt;

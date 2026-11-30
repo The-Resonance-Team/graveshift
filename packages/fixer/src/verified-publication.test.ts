@@ -2,13 +2,18 @@ import { expect, test } from 'bun:test';
 import { z } from 'zod';
 
 import type { PublicationPhase } from './faults';
+import type { SandboxRunner } from './sandbox';
 import { prepareSource } from './source';
 import { gitBlob, gitRunner, sourceClient } from './source.test-helpers';
 import { diagnosis, incident, repo, TEST_BASE_SHA } from './test-helpers';
 import { planPublication, publishVerified, recoverPublication } from './verified-publication';
 import { verifyPatch } from './verify';
 
-async function fixture(content = 'const price = 0;\n', baseSha = TEST_BASE_SHA) {
+async function fixture(
+  content = 'const price = 0;\n',
+  baseSha = TEST_BASE_SHA,
+  runner: SandboxRunner = gitRunner,
+) {
   const { client, calls, entries } = sourceClient();
   const snapshot = await prepareSource(repo, client, baseSha);
   const verified = await verifyPatch({
@@ -26,7 +31,7 @@ async function fixture(content = 'const price = 0;\n', baseSha = TEST_BASE_SHA) 
     },
     commands: [['git', 'diff', '--check']],
     timeoutMs: 10_000,
-    runner: gitRunner,
+    runner,
   });
   const input = {
     client,
@@ -51,6 +56,7 @@ test('plans the publication without effects and publishes a checked draft agains
     repo: repo.repo,
     baseSha: input.snapshot.baseSha,
     branch: expect.stringMatching(/^refs\/heads\/graveshift\/inc-[a-f0-9]{32}-repair-null-price$/),
+    treeHash: expect.stringMatching(/^[a-f0-9]{64}$/),
   });
   const reference = await publishVerified({ ...input, plan });
   expect(reference.number).toBe(42);
@@ -114,9 +120,98 @@ test('recovery returns the known draft without checking a newer base or writing 
     });
     return reference;
   };
+  input.client.getCommitTree = async () => 'verified-tree';
+  input.client.getTree = async () => [
+    { path: 'src/app.ts', blobSha: gitBlob('const price = 0;\n'), mode: '100644' },
+  ];
   expect(await recoverPublication(input.client, plan)).toEqual(reference);
   expect(await publishVerified({ ...input, plan })).toEqual(reference);
   expect(calls).toHaveLength(0);
+});
+
+test('recovery rejects a draft whose tree does not match the verified patch', async () => {
+  const runner: SandboxRunner = async ({ argv }) => ({
+    exitCode: 0,
+    timedOut: false,
+    stdout: argv.includes('--numstat') ? '1\t1\tsrc/app.ts\0' : '',
+  });
+  const { input } = await fixture(undefined, undefined, runner);
+  const plan = planPublication(input);
+  input.client.getExistingDraft = async () => ({
+    repo: repo.repo,
+    branch: plan.branch,
+    number: 73,
+    headSha: 'substituted-sha',
+    url: 'https://github.com/xiro/haunted-candy-shop/pull/73',
+  });
+  input.client.getCommitTree = async () => 'substituted-tree';
+  input.client.getTree = async () => [
+    {
+      path: 'src/app.ts',
+      blobSha: gitBlob('const price = 900;\n'),
+      mode: '100644',
+    },
+  ];
+  await expect(recoverPublication(input.client, plan)).rejects.toMatchObject({
+    code: 'PUBLICATION_FAILED',
+    phase: 'recovery',
+    uncertain: true,
+  });
+});
+
+test('recovery accepts the verified tree but rejects extra changes outside the patch', async () => {
+  const runner: SandboxRunner = async ({ argv }) => ({
+    exitCode: 0,
+    timedOut: false,
+    stdout: argv.includes('--numstat') ? '1\t1\tsrc/app.ts\0' : '',
+  });
+  const { input } = await fixture(undefined, undefined, runner);
+  const plan = planPublication(input);
+  const reference = {
+    repo: repo.repo,
+    branch: plan.branch,
+    number: 73,
+    headSha: 'published-sha',
+    url: 'https://github.com/xiro/haunted-candy-shop/pull/73',
+  };
+  input.client.getExistingDraft = async () => reference;
+  input.client.getCommitTree = async () => 'verified-tree';
+  input.client.getTree = async () => [
+    { path: 'src/app.ts', blobSha: gitBlob('const price = 0;\n'), mode: '100644' },
+  ];
+  expect(await recoverPublication(input.client, plan)).toEqual(reference);
+  input.client.getTree = async () => [
+    { path: 'src/app.ts', blobSha: gitBlob('const price = 0;\n'), mode: '100644' },
+    { path: '.github/workflows/unsafe.yml', blobSha: gitBlob('unexpected'), mode: '100644' },
+  ];
+  await expect(recoverPublication(input.client, plan)).rejects.toMatchObject({
+    code: 'PUBLICATION_FAILED',
+    phase: 'recovery',
+    uncertain: true,
+  });
+});
+
+test('legacy publication intents without a verified tree stay uncertain', async () => {
+  const runner: SandboxRunner = async ({ argv }) => ({
+    exitCode: 0,
+    timedOut: false,
+    stdout: argv.includes('--numstat') ? '1\t1\tsrc/app.ts\0' : '',
+  });
+  const { input } = await fixture(undefined, undefined, runner);
+  const { repo: repository, branch, baseSha } = planPublication(input);
+  let reads = 0;
+  input.client.getExistingDraft = async () => {
+    reads++;
+    return undefined;
+  };
+  await expect(
+    recoverPublication(input.client, { repo: repository, branch, baseSha }),
+  ).rejects.toMatchObject({
+    code: 'PUBLICATION_FAILED',
+    phase: 'recovery',
+    uncertain: true,
+  });
+  expect(reads).toBe(0);
 });
 
 test('a failed optional label preserves the verified draft reference', async () => {

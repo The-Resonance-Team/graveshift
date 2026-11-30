@@ -42,7 +42,7 @@ export function createAppAuth({
   const cache = new Map<string, { token: string; expiresAt: number }>();
   const pending = new Map<string, Promise<string>>();
 
-  async function requestToken(installation: number, signal: AbortSignal) {
+  async function requestToken(installation: number, repository: string, signal: AbortSignal) {
     let data: unknown;
     try {
       const app = await appAuth({ type: 'app' });
@@ -51,6 +51,7 @@ export function createAppAuth({
       });
       ({ data } = await client.rest.apps.createInstallationAccessToken({
         installation_id: installation,
+        repositories: [repository],
         headers: {
           accept: 'application/vnd.github+json',
           authorization: 'Bearer ' + app.token,
@@ -83,6 +84,16 @@ export function createAppAuth({
     async installationToken(repo) {
       const installation = installations[repo];
       if (installation === undefined) throw new GitHubAuthError(`app is not installed on ${repo}`);
+      const parts = repo.split('/');
+      const repository = parts[1];
+      if (
+        parts.length !== 2 ||
+        !parts[0] ||
+        !repository ||
+        ['.', '..'].includes(parts[0]) ||
+        ['.', '..'].includes(repository)
+      )
+        throw new GitHubAuthError('invalid repository');
       const cached = cache.get(repo);
       if (cached && cached.expiresAt - now() > 60_000) return cached.token;
       const active = pending.get(repo);
@@ -95,7 +106,10 @@ export function createAppAuth({
         signal.addEventListener('abort', abort, { once: true });
         try {
           // Race the complete read as an injected transport may ignore cancellation.
-          const token = await Promise.race([requestToken(installation, signal), expired.promise]);
+          const token = await Promise.race([
+            requestToken(installation, repository, signal),
+            expired.promise,
+          ]);
           signal.throwIfAborted();
           cache.set(repo, token);
           return token.token;

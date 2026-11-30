@@ -3,6 +3,8 @@ import { redact } from '@graveshift/redactor';
 import {
   FixCompletionSchema,
   FixResultSchema,
+  PublicationIntentSchema,
+  RecordedPublicationSchema,
   WorkError,
   type BeginPublication,
   type FinishAttempt,
@@ -67,16 +69,20 @@ export async function recordPublication(
   const attempt = activeAttempt(snapshot, input, ['publishing', 'uncertain']);
   await requireCommand(tx, caller, id, attempt);
   const ownership = await publicationOwner(tx, attempt, caller);
-  const intent = attempt.publication;
+  const recorded = RecordedPublicationSchema.safeParse(attempt.publication);
+  const intent = PublicationIntentSchema.safeParse(
+    recorded.success ? recorded.data.intent : attempt.publication,
+  );
+  const known = PrRefSchema.safeParse(recorded.success ? recorded.data.pr : attempt.publication);
+  const target = intent.success ? intent.data : known.success ? known.data : null;
   if (
-    intent === null ||
-    intent.repo !== input.pr.repo ||
-    intent.branch !== input.pr.branch ||
+    target === null ||
+    target.repo !== input.pr.repo ||
+    target.branch !== input.pr.branch ||
     attempt.baseSha !== input.baseSha
   ) {
     throw new WorkError('INVALID_OUTCOME', 'The Exorcism must match the saved publication intent');
   }
-  const known = PrRefSchema.safeParse(intent);
   if (known.success && JSON.stringify(known.data) !== JSON.stringify(input.pr)) {
     throw new WorkError('INVALID_OUTCOME', 'A known Exorcism cannot be replaced');
   }
@@ -85,7 +91,11 @@ export async function recordPublication(
   });
   await fenceAttempt(tx, caller, attempt, {
     state: 'publishing',
-    publication: input.pr,
+    publication: recorded.success
+      ? recorded.data
+      : intent.success
+        ? { intent: intent.data, pr: input.pr }
+        : input.pr,
     ...ownership,
   });
   return loadWork(tx, { projectId: caller.projectId, id });
@@ -105,7 +115,8 @@ export async function finishAttempt(
   const running = attempt.state === 'claimed' || attempt.state === 'running';
   const now = running ? await requireLiveLease(tx, attempt, caller) : undefined;
   const outcome = FixCompletionSchema.parse(input.outcome);
-  const known = PrRefSchema.safeParse(attempt.publication);
+  const recorded = RecordedPublicationSchema.safeParse(attempt.publication);
+  const known = PrRefSchema.safeParse(recorded.success ? recorded.data.pr : attempt.publication);
   if (
     (input.state === 'completed') !== outcome.ok ||
     (input.state === 'needs_human' && outcome.failure !== 'needs_human') ||

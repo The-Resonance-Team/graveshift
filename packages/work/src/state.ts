@@ -21,11 +21,23 @@ export const PublicationIntentSchema = z
     repo: z.string().min(1),
     branch: z.string().min(1),
     baseSha: z.string().min(1),
+    treeHash: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
   })
   .strict();
 export type PublicationIntent = z.infer<typeof PublicationIntentSchema>;
 
-export const PublicationSchema = z.union([PrRefSchema, PublicationIntentSchema]);
+export const RecordedPublicationSchema = z
+  .object({ intent: PublicationIntentSchema, pr: PrRefSchema })
+  .strict();
+
+export const PublicationSchema = z.union([
+  RecordedPublicationSchema,
+  PrRefSchema,
+  PublicationIntentSchema,
+]);
 
 export const FixAttemptSchema = z
   .object({

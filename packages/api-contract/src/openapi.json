@@ -545,6 +545,13 @@
                                     "type": "string",
                                     "minLength": 1
                                   },
+                                  "projectIds": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
                                   "services": {
                                     "type": "array",
                                     "items": {

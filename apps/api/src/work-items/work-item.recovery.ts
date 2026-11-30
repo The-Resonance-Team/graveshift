@@ -2,6 +2,7 @@ import { PrRefSchema } from '@graveshift/core';
 import { redact } from '@graveshift/redactor';
 import {
   FixResultSchema,
+  RecordedPublicationSchema,
   WorkError,
   WORK_LEASE_MS,
   type Abandon,
@@ -126,6 +127,7 @@ export async function abortPublication(
   if (
     attempt.publication === null ||
     PrRefSchema.safeParse(attempt.publication).success ||
+    RecordedPublicationSchema.safeParse(attempt.publication).success ||
     outcome.ok ||
     outcome.pr !== null ||
     ['publication_uncertain', 'awaiting_answer', 'needs_human'].includes(outcome.failure) ||

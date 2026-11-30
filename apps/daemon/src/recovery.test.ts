@@ -21,7 +21,7 @@ describe.skipIf(!dbTestEnabled)('publication recovery', () => {
   test('replays an uncertain command through recovery without another model or publication', async () => {
     let publications = 0;
     flow.options.execute = async () => ({
-      intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1' },
+      intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1', treeHash: 'a'.repeat(64) },
       publish: async () => {
         publications++;
         throw uncertain();
@@ -46,7 +46,7 @@ describe.skipIf(!dbTestEnabled)('publication recovery', () => {
 
   test('recovery does not publish when the remote draft is still unknown', async () => {
     flow.options.execute = async () => ({
-      intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1' },
+      intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1', treeHash: 'a'.repeat(64) },
       publish: async () => {
         throw uncertain();
       },
@@ -57,6 +57,20 @@ describe.skipIf(!dbTestEnabled)('publication recovery', () => {
     expect(result).toEqual(first);
     expect((await flow.read()).activeAttempt?.state).toBe('uncertain');
     expect(flow.platform.recording.calls).toEqual(['recover']);
+  });
+
+  test('a legacy intent without a verified tree remains uncertain without a GitHub read', async () => {
+    flow.options.execute = async () => ({
+      intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1' },
+      publish: async () => {
+        throw uncertain();
+      },
+      dispose: async () => {},
+    });
+    const first = await flow.commands().fixNow(caller, 'work-1', {});
+    expect(await createWorkCommands(flow.options).fixNow(caller, 'work-1', {})).toEqual(first);
+    expect((await flow.read()).activeAttempt?.state).toBe('uncertain');
+    expect(flow.platform.recording.calls).toEqual([]);
   });
 
   test('recovers a committed PR after the original completion response was lost', async () => {
@@ -72,9 +86,29 @@ describe.skipIf(!dbTestEnabled)('publication recovery', () => {
     const first = await flow.commands().fixNow(caller, 'work-1', {});
     expect(first).toMatchObject({ failure: 'publication_uncertain', pr: { number: 8 } });
     expect(await flow.db.fixAttempt.findFirst()).toMatchObject({ state: 'uncertain' });
+    flow.options.recover = async () => first.pr ?? undefined;
     const recovered = await createWorkCommands(flow.options).fixNow(caller, 'work-1', {});
     expect(recovered).toMatchObject({ ok: true, pr: first.pr });
     expect(flow.platform.models).toHaveLength(1);
+  });
+
+  test('a recorded PR stays uncertain when recovery finds a different head', async () => {
+    const finish = flow.options.runtime.finish.bind(flow.options.runtime);
+    let lose = true;
+    flow.options.runtime.finish = async (commandCaller, id, input) => {
+      if (lose && input.state === 'completed') {
+        lose = false;
+        throw new Error('Completion response was lost');
+      }
+      return finish(commandCaller, id, input);
+    };
+    const first = await flow.commands().fixNow(caller, 'work-1', {});
+    if (first.pr === null) throw new Error('Expected a recorded PR');
+    const recorded = first.pr;
+    flow.options.recover = async () => ({ ...recorded, headSha: 'different-head' });
+    const result = await createWorkCommands(flow.options).fixNow(caller, 'work-1', {});
+    expect(result).toEqual(first);
+    expect((await flow.read()).activeAttempt?.state).toBe('uncertain');
   });
 
   test('retains a reference carried by a publication error', async () => {
@@ -89,9 +123,41 @@ describe.skipIf(!dbTestEnabled)('publication recovery', () => {
     expect(result).toMatchObject({ pr, item: { draftPr: pr }, failure: 'publication_uncertain' });
   });
 
-  test('reconciles an admitted draft when the saved intent consumes the current publication limit', async () => {
+  test('a recorded legacy PR without a verified tree remains uncertain', async () => {
     flow.options.execute = async () => ({
       intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1' },
+      publish: async () => {
+        throw new FixExecutionError('publication_uncertain', uncertain().message, pr);
+      },
+      dispose: async () => {},
+    });
+    const first = await flow.commands().fixNow(caller, 'work-1', {});
+    expect(await createWorkCommands(flow.options).fixNow(caller, 'work-1', {})).toEqual(first);
+    expect((await flow.read()).activeAttempt?.state).toBe('uncertain');
+    expect(flow.platform.recording.calls).toEqual([]);
+  });
+
+  test('an old PR-only publication remains uncertain without a GitHub read', async () => {
+    flow.options.execute = async () => ({
+      intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1' },
+      publish: async () => {
+        throw new FixExecutionError('publication_uncertain', uncertain().message, pr);
+      },
+      dispose: async () => {},
+    });
+    const first = await flow.commands().fixNow(caller, 'work-1', {});
+    await flow.db.fixAttempt.updateMany({
+      where: { projectId: caller.projectId, workItemId: 'work-1' },
+      data: { publication: pr },
+    });
+    expect(await createWorkCommands(flow.options).fixNow(caller, 'work-1', {})).toEqual(first);
+    expect((await flow.read()).activeAttempt?.state).toBe('uncertain');
+    expect(flow.platform.recording.calls).toEqual([]);
+  });
+
+  test('reconciles an admitted draft when the saved intent consumes the current publication limit', async () => {
+    flow.options.execute = async () => ({
+      intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1', treeHash: 'a'.repeat(64) },
       publish: async () => {
         throw uncertain();
       },
@@ -118,7 +184,7 @@ describe.skipIf(!dbTestEnabled)('publication recovery', () => {
   test('each reconciliation read has its own durable audit key and never repeats publication', async () => {
     let published = 0;
     flow.options.execute = async () => ({
-      intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1' },
+      intent: { repo: pr.repo, branch: pr.branch, baseSha: 'base-1', treeHash: 'a'.repeat(64) },
       publish: async () => {
         published++;
         throw uncertain();

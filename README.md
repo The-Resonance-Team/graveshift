@@ -22,7 +22,15 @@ See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Glossar
 
 ## Local setup
 
-Requires Bun 1.4.4 and Docker. Configure an untracked `.env` using `.env.example`. Set `DATABASE_URL`, two distinct strong internal tokens (`GRAVESHIFT_API_INTERNAL_TOKEN` and `GRAVESHIFT_DAEMON_INTERNAL_TOKEN`), and a separate `GRAVESHIFT_OAUTH_JWT_SECRET`. There is no host-wide project id: the authenticated OAuth client supplies the Project. [ADR 0023](docs/adr/0023-organization-is-the-tenant-root.md) sets the product model: one deployment serves many Organizations, and each Organization owns its Projects directly.
+Requires the pinned Bun canary in `package.json` and Docker. Check the installed build against `.bun-revision`. Configure an untracked `.env` using `.env.example`. Set `DATABASE_URL`, two distinct strong internal tokens (`GRAVESHIFT_API_INTERNAL_TOKEN` and `GRAVESHIFT_DAEMON_INTERNAL_TOKEN`), and a separate `GRAVESHIFT_OAUTH_JWT_SECRET`. There is no host-wide project id: the authenticated OAuth client supplies the Project. [ADR 0023](docs/adr/0023-organization-is-the-tenant-root.md) sets the product model: one deployment serves many Organizations, and each Organization owns its Projects directly.
+
+With Node.js and npm installed, install the exact pinned Bun build and check its revision:
+
+```sh
+npm install --global "$(node -p "require('./package.json').packageManager")"
+bun --revision
+cat .bun-revision
+```
 
 ```sh
 bun install
@@ -42,6 +50,10 @@ bun run --filter @graveshift/daemon start
 The daemon defaults to loopback port 2602. Private calls use two distinct internal tokens: the daemon presents `GRAVESHIFT_API_INTERNAL_TOKEN` to the API, and the API presents `GRAVESHIFT_DAEMON_INTERNAL_TOKEN` to the daemon. Do not expose the daemon to clients. [Daemon integration](apps/daemon/INTEGRATION.md) lists its exact settings and private contracts.
 
 Source verification uses the macOS sandbox or bubblewrap on Linux. It blocks publication when isolation, configured commands or source verification are unavailable. A real deployment needs explicit provider prices, GitHub installation access and check commands. The example config intentionally disables model spending and automatic fixes.
+
+Each `policy.github.repos` entry must also list the Project IDs authorized to use that repository in `projectIds`. A new fix or publication recovery cannot select an entry without a Project grant. To migrate an existing installation, verify each Project's authority to use the repository, add its Project ID to the entry, and restart the services. A service must resolve to exactly one repository granted to its Project; missing or ambiguous mappings fail closed. The console does not yet manage these grants.
+
+New publication intents retain a digest of the verified file tree, even after a pull request reference is recorded. Recovery checks the current draft against that digest and, when a reference was recorded, requires it to match before claiming success. Older uncertain publications without the digest remain uncertain; they need human review.
 
 The support Compose file also contains read-only Docker access, Prometheus and the separate actuator. The actuator needs its own HMAC secret and the private API connection. The [Haunted Candy Shop](docs/DEMO.md) remains a deliberate fault-injection example. Kubernetes manifests and the Kiro Power remain scaffolds.
 
