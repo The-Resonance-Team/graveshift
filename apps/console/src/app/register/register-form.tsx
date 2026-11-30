@@ -10,7 +10,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useRouter } from 'next/navigation';
 import { Controller, useForm } from 'react-hook-form';
 
-import { ApiClientError } from '../../lib/api-client';
+import { apiErrorMessage } from '../../lib/api-errors';
 import { errorStatusProps } from '../../lib/form-status';
 import { useRegister } from '../../lib/use-session';
 import { AuthFrame } from '../../components/auth-frame';
@@ -26,11 +26,11 @@ export function RegisterForm() {
     shouldFocusError: true,
   });
   const serverError =
-    register.error instanceof ApiClientError && register.error.status === 409
-      ? 'An account with this email already exists.'
-      : register.error != null
-        ? 'Graveshift could not create your account. Try again.'
-        : '';
+    register.error === null
+      ? ''
+      : apiErrorMessage(register.error, 'Graveshift could not create your account. Try again.', {
+          409: 'An account with this email already exists.',
+        });
 
   return (
     <AuthFrame

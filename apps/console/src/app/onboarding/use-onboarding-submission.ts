@@ -2,22 +2,20 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import type { UseFormReturn } from 'react-hook-form';
 
-import { ApiClientError } from '../../lib/api-client';
+import { apiErrorMessage } from '../../lib/api-errors';
 import { createOrganization, createProject, onboardOrganization } from '../../lib/api';
 import type { AccountProfile } from '../../lib/account-schema';
 import { useChangePassword } from '../../lib/use-account';
 import { useGithubConnect } from '../../lib/use-github-repositories';
 import { applyOnboardingEvent, createdOrganizationId } from '../../lib/data/onboarding-cache';
-import type { OnboardingStepKey, OnboardingValues } from './onboarding-schema';
+import type {
+  OnboardingStepKey,
+  OnboardingValues,
+  RepositoryConnectionFields,
+} from './onboarding-schema';
 
 function errorMessage(error: unknown) {
-  if (error instanceof ApiClientError && error.status === 409) {
-    return 'That name or slug is already used. Choose another value.';
-  }
-  if (error instanceof ApiClientError && error.status === 403) {
-    return 'You do not have access to this Organization or Project.';
-  }
-  return 'Graveshift could not complete this step. Try again.';
+  return apiErrorMessage(error, 'Graveshift could not complete this step. Try again.');
 }
 
 export function useOnboardingSubmission(options: {
@@ -94,11 +92,14 @@ export function useOnboardingSubmission(options: {
       }
       if (stepKey === 'repository') {
         if (values.repositoryMode === 'connect') {
-          const result = await connect.mutateAsync({
-            projectId: values.projectId,
+          const connection: RepositoryConnectionFields = {
             installationId: values.installationId.trim(),
             fullName: values.fullName.trim(),
             service: values.service.trim(),
+          };
+          const result = await connect.mutateAsync({
+            projectId: values.projectId,
+            ...connection,
           });
           window.location.assign(result.authorizationUrl);
           return;
@@ -112,26 +113,17 @@ export function useOnboardingSubmission(options: {
     }
   });
 
-  const activePending =
-    stepKey === 'password'
-      ? changePassword.isPending
-      : stepKey === 'organization'
-        ? organization.isPending || firstOrganization.isPending
-        : stepKey === 'project'
-          ? project.isPending
-          : stepKey === 'repository'
-            ? connect.isPending
-            : false;
-  const activeError =
-    stepKey === 'password'
-      ? changePassword.error
-      : stepKey === 'organization'
-        ? (organization.error ?? firstOrganization.error)
-        : stepKey === 'project'
-          ? project.error
-          : stepKey === 'repository'
-            ? connect.error
-            : null;
+  const stepState: Record<OnboardingStepKey, { pending: boolean; error: unknown }> = {
+    password: { pending: changePassword.isPending, error: changePassword.error },
+    organization: {
+      pending: organization.isPending || firstOrganization.isPending,
+      error: organization.error ?? firstOrganization.error,
+    },
+    project: { pending: project.isPending, error: project.error },
+    repository: { pending: connect.isPending, error: connect.error },
+    review: { pending: false, error: null },
+  };
+  const { pending: activePending, error: activeError } = stepState[stepKey];
 
   return { submit, activePending, activeError, errorMessage };
 }

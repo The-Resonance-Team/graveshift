@@ -7,24 +7,20 @@ import {
   githubConnectResponseSchema,
   githubIssueSettingsResponseSchema,
   githubRepositoryListSchema,
-  loginApiResponseSchema,
   organizationListSchema,
   organizationSchema,
   projectSchema,
 } from '../../../../lib/api-schemas';
-import { isTrustedMutation } from '../../../../lib/csrf';
 import { ApiError, apiRequest } from '../../../../api/server-client';
+import { apiErrorMessage } from '../../../../lib/api-errors';
+import { handleAuthRoute } from '../../../../lib/bff/auth';
+import { failure, noStore, readJson, trustedRequest } from '../../../../lib/bff/response';
 import { onboardingResponse } from '../../../../lib/data/onboarding-cache';
 import {
   githubProjectCookieName,
   githubProjectCookieOptions,
 } from '../../../../lib/github-callback';
-import { clearSession, createSession, readSession, writeSession } from '../../../../lib/session';
-
-const credentialsSchema = z.object({
-  email: z.email().transform((value) => value.trim().toLowerCase()),
-  password: z.string().min(12).max(256),
-});
+import { clearSession, readSession } from '../../../../lib/session';
 
 const jsonBodySchema = z.record(z.string(), z.unknown());
 
@@ -62,61 +58,10 @@ function resolveRoute(method: string, path: string): ResolvedRoute | null {
   return null;
 }
 
-function noStore(response: NextResponse) {
-  response.headers.set('Cache-Control', 'no-store');
-  response.headers.set('Cross-Origin-Resource-Policy', 'same-origin');
-  return response;
-}
-
-function failure(status: number, message: string) {
-  return noStore(NextResponse.json({ message }, { status }));
-}
-
-function trustedRequest(request: NextRequest) {
-  return isTrustedMutation({
-    method: request.method,
-    origin: request.headers.get('origin'),
-    fetchSite: request.headers.get('sec-fetch-site'),
-    requestOrigin: request.nextUrl.origin,
-    configuredOrigin: process.env.GRAVESHIFT_CONSOLE_URL?.replace(/\/$/, '') ?? undefined,
+function requestMessage(error: ApiError) {
+  return apiErrorMessage(error, 'Graveshift could not complete the request. Try again.', {
+    401: 'Your session expired. Sign in again.',
   });
-}
-
-async function readJson<T>(request: NextRequest, schema: z.ZodType<T>) {
-  const length = Number(request.headers.get('content-length') ?? '0');
-  if (length > 32_768) throw new z.ZodError([]);
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > 32_768) throw new z.ZodError([]);
-  return schema.parse(JSON.parse(text));
-}
-
-async function establishSession(email: string, password: string) {
-  const login = await apiRequest('/api/auth/login', loginApiResponseSchema, {
-    method: 'POST',
-    body: { email, password },
-  });
-  const profile = await apiRequest('/api/account/profile', accountProfileSchema, {
-    token: login.data.access_token,
-  });
-  return createSession(login.data.access_token, profile.data);
-}
-
-async function sessionResponse(session: Awaited<ReturnType<typeof createSession>>) {
-  const response = noStore(NextResponse.json({ account: session.payload.account }));
-  await writeSession(response, session.payload);
-  return response;
-}
-
-function requestMessage(error: ApiError, signedIn: boolean) {
-  if (error.status === 401) {
-    return signedIn ? 'Your session expired. Sign in again.' : 'Email or password is not valid.';
-  }
-  if (error.status === 403) return 'You do not have access to this Organization or Project.';
-  if (error.status === 404) return 'The requested resource was not found.';
-  if (error.status === 409) return 'That name or slug is already used. Choose another value.';
-  if (error.status === 422) return 'Check the submitted values and try again.';
-  if (error.status === 429) return 'Too many requests. Try again shortly.';
-  return 'Graveshift could not complete the request. Try again.';
 }
 
 async function handle(request: NextRequest) {
@@ -125,67 +70,8 @@ async function handle(request: NextRequest) {
   const method = request.method.toUpperCase();
 
   try {
-    if (method === 'POST' && path === '/auth/login') {
-      const input = await readJson(request, credentialsSchema);
-      try {
-        return await sessionResponse(await establishSession(input.email, input.password));
-      } catch (error) {
-        if (error instanceof ApiError) return failure(error.status, requestMessage(error, false));
-        throw error;
-      }
-    }
-
-    if (method === 'POST' && path === '/auth/register') {
-      const input = await readJson(request, credentialsSchema);
-      try {
-        await apiRequest('/api/register', accountProfileSchema, {
-          method: 'POST',
-          body: input,
-        });
-        return await sessionResponse(await establishSession(input.email, input.password));
-      } catch (error) {
-        if (error instanceof ApiError) {
-          const message =
-            error.status === 409
-              ? 'An account with this email already exists.'
-              : requestMessage(error, false);
-          return failure(error.status, message);
-        }
-        throw error;
-      }
-    }
-
-    if (method === 'POST' && path === '/auth/logout') {
-      const response = noStore(NextResponse.json({ signedOut: true }));
-      clearSession(response);
-      response.headers.set('Clear-Site-Data', '"cookies", "storage", "cache"');
-      return response;
-    }
-
-    if (method === 'GET' && path === '/session') {
-      const session = await readSession();
-      if (session === null) {
-        const response = failure(401, 'Sign in to continue.');
-        clearSession(response);
-        return response;
-      }
-      try {
-        const profile = await apiRequest('/api/account/profile', accountProfileSchema, {
-          token: session.accessToken,
-        });
-        const refreshed = { ...session, account: profile.data };
-        const response = noStore(NextResponse.json({ account: profile.data }));
-        await writeSession(response, refreshed);
-        return response;
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 401) {
-          const response = failure(401, 'Your session expired. Sign in again.');
-          clearSession(response);
-          return response;
-        }
-        throw error;
-      }
-    }
+    const authResponse = await handleAuthRoute(request, path, method);
+    if (authResponse !== null) return authResponse;
 
     const route = resolveRoute(method, path);
     if (route === null) return failure(404, 'The console API route was not found.');
@@ -224,7 +110,7 @@ async function handle(request: NextRequest) {
       return response;
     } catch (error) {
       if (error instanceof ApiError) {
-        const response = failure(error.status, requestMessage(error, true));
+        const response = failure(error.status, requestMessage(error));
         if (error.status === 401) clearSession(response);
         return response;
       }

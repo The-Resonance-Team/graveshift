@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation';
 
 import { AuthFrame } from '../../components/auth-frame';
 import { FormPasswordInput } from '../../components/form-password-input';
-import { ApiClientError } from '../../lib/api-client';
+import { apiErrorMessage } from '../../lib/api-errors';
 import { errorStatusProps } from '../../lib/form-status';
 import { useSignIn } from '../../lib/use-session';
 import { signInSchema, type SignInValues } from './form-schema';
@@ -26,11 +26,11 @@ export function SignInForm({ nextPath }: { nextPath: string }) {
     shouldFocusError: true,
   });
   const serverError =
-    signIn.error instanceof ApiClientError && signIn.error.status === 401
-      ? 'Email or password is not valid.'
-      : signIn.error != null
-        ? 'Graveshift could not sign you in. Try again.'
-        : '';
+    signIn.error === null
+      ? ''
+      : apiErrorMessage(signIn.error, 'Graveshift could not sign you in. Try again.', {
+          401: 'Email or password is not valid.',
+        });
 
   return (
     <AuthFrame

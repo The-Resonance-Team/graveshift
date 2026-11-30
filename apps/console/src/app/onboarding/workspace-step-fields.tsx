@@ -46,7 +46,7 @@ export function OrganizationStep({
               label="Organization"
               options={organizations.map((organization) => ({
                 value: organization.id,
-                label: `${organization.name} · ${organization.slug}`,
+                label: `${organization.name}, ${organization.slug}`,
               }))}
               value={field.value === '' ? null : field.value}
               onChange={(value) => field.onChange(value ?? '')}
@@ -130,7 +130,7 @@ export function ProjectStep({
               label="Project"
               options={options.map((project) => ({
                 value: project.projectId,
-                label: `${project.name} · ${project.projectId}`,
+                label: `${project.name}, ${project.projectId}`,
               }))}
               value={field.value === '' ? null : field.value}
               onChange={(value) => field.onChange(value ?? '')}

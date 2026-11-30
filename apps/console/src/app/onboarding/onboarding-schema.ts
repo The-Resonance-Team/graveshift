@@ -97,3 +97,10 @@ export function onboardingSchema(mustChangePassword: boolean) {
 }
 
 export type OnboardingValues = z.infer<ReturnType<typeof onboardingSchema>>;
+
+/** The three fields that name exactly one repository connection. */
+export type RepositoryConnectionFields = {
+  installationId: string;
+  fullName: string;
+  service: string;
+};

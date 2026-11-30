@@ -8,6 +8,7 @@ import { cache } from 'react';
 import type { AccountProfile } from './account-schema';
 import {
   clearedSessionCookieOptions,
+  configuredSessionSecret,
   decryptSession,
   encryptSession,
   sessionCookieName,
@@ -20,8 +21,8 @@ function isProduction() {
 }
 
 function sessionSecret() {
-  const secret = process.env.GRAVESHIFT_SESSION_SECRET;
-  if (secret === undefined || secret.length < 32) {
+  const secret = configuredSessionSecret();
+  if (secret === null) {
     throw new Error('GRAVESHIFT_SESSION_SECRET must contain at least 32 characters');
   }
   return secret;

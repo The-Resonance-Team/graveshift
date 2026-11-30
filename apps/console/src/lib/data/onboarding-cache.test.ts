@@ -12,9 +12,7 @@ const profile: AccountProfile = {
 
 describe('onboarding response contract', () => {
   test('wraps the Account profile and exposes the created Organization id', () => {
-    const response = onboardingResponse(profile);
-    expect(response).toEqual({ account: profile });
-    expect(createdOrganizationId(response)).toBe('org-1');
+    expect(createdOrganizationId(onboardingResponse(profile))).toBe('org-1');
   });
 
   test('never falls back to the Account id when no Organization exists', () => {

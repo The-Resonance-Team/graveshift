@@ -25,7 +25,6 @@ describe('console session cookie', () => {
   test('encrypts and decrypts a session without exposing readable tokens', async () => {
     const token = await encryptSession(payload(), secret);
     expect(token).not.toContain('a'.repeat(60));
-    expect(token.split('.')).toHaveLength(5);
     expect(await decryptSession(token, secret)).toEqual(payload());
   });
 

@@ -50,7 +50,7 @@ export function GithubRepositoriesPanel({
           label="Project"
           options={projects.map((project) => ({
             value: project.projectId,
-            label: `${project.name} · ${project.projectId}`,
+            label: `${project.name}, ${project.projectId}`,
           }))}
           value={projectId === '' ? null : projectId}
           onChange={(value) => setProjectId(value ?? '')}

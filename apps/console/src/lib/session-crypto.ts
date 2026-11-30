@@ -20,12 +20,9 @@ export function sessionCookieName(isProduction: boolean) {
   return isProduction ? SESSION_COOKIE_NAMES.production : SESSION_COOKIE_NAMES.development;
 }
 
-export function hasSessionCookie(
-  cookies: { get(name: string): { value: string } | undefined },
-  isProduction: boolean,
-) {
-  const name = sessionCookieName(isProduction);
-  return (cookies.get(name)?.value.length ?? 0) > 0;
+export function configuredSessionSecret(): string | null {
+  const secret = process.env.GRAVESHIFT_SESSION_SECRET;
+  return secret !== undefined && secret.length >= 32 ? secret : null;
 }
 
 export function sessionCookieOptions(payload: SessionPayload, isProduction: boolean) {

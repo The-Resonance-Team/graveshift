@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { isPublicPath } from './lib/auth-routes';
 import { isTrustedMutation } from './lib/csrf';
-import { hasSessionCookie } from './lib/session-crypto';
+import { configuredSessionSecret, decryptSession, sessionCookieName } from './lib/session-crypto';
 
 function secureHeaders(response: NextResponse) {
   response.headers.set('Cache-Control', 'no-store');
@@ -15,7 +15,7 @@ function secureHeaders(response: NextResponse) {
   return response;
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isProduction = process.env.NODE_ENV === 'production';
   if (pathname.startsWith('/api/console/')) {
@@ -36,7 +36,11 @@ export function proxy(request: NextRequest) {
   }
 
   if (!pathname.startsWith('/api/') && !isPublicPath(pathname)) {
-    if (!hasSessionCookie(request.cookies, isProduction)) {
+    const token = request.cookies.get(sessionCookieName(isProduction))?.value;
+    const secret = configuredSessionSecret();
+    const session =
+      token !== undefined && secret !== null ? await decryptSession(token, secret) : null;
+    if (session === null) {
       const url = new URL('/sign-in', request.nextUrl.origin);
       url.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
       return secureHeaders(NextResponse.redirect(url));

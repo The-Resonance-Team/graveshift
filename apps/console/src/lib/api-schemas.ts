@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-import { accountProfileSchema } from './account-schema';
-
 export const loginApiResponseSchema = z.object({ access_token: z.string().min(20) });
 
 export const organizationSchema = z.object({
@@ -46,5 +44,3 @@ export const githubRepositoryListSchema = z.array(githubRepositoryLinkSchema);
 export const githubIssueSettingsResponseSchema = z.object({ updated: z.literal(true) });
 
 export const emptyResponseSchema = z.null();
-
-export { accountProfileSchema };
