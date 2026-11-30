@@ -13,8 +13,6 @@ export interface SizingInput {
   readonly override?: SandboxSize;
 }
 
-const sizes: readonly SandboxSize[] = ['micro', 'small', 'medium', 'large', 'xl'];
-
 // History is oldest first and belongs to one project's agent or verification workload.
 // Prices use one common per-second unit. Unknown sizes are not benchmarked automatically.
 export function chooseSandboxSize(input: SizingInput): SandboxSize {
@@ -50,13 +48,5 @@ export function chooseSandboxSize(input: SizingInput): SandboxSize {
   candidates.sort((left, right) => left.cost - right.cost);
   if (candidates[0]) return candidates[0].size;
   if (input.history.length === 0) return 'small';
-  const last = input.history.at(-1);
-  if (last?.outcome === 'timeout') {
-    const larger = sizes.slice(sizes.indexOf(last.size) + 1).find((size) => {
-      const rate = input.rates[size];
-      return !latest.has(size) && rate !== undefined && Number.isFinite(rate) && rate > 0;
-    });
-    if (larger) return larger;
-  }
   throw new Error('no suitable sandbox size has been measured');
 }

@@ -279,7 +279,10 @@ owner. A trusted reconciler must confirm sandbox deletion before it moves that
 attempt to `blocked`; a blocked revision requires another reconciliation before
 it can run again. This adds a recovery operation, not automatic orphan
 reconciliation. The broker service and its reconciliation caller are still
-missing, so no production job can be released by this change alone.
+missing, so no production job can be released by this change alone. The queue accepts an
+explicit attempt limit and defaults to one. It is not safe to raise that limit
+until each attempt owns a separate daemon and the local per-daemon admission is
+also isolated; the current local adapter still has one fixed journal slot.
 
 On 2026-11-30, full-tree formatting, lint and typechecking passed. The main-tree
 unit run passed 1,375 tests with 409 skipped. Typechecked package/API/daemon
@@ -288,6 +291,11 @@ isolated Docker Postgres suite passed 749. The root `test:check` command also
 scans a separate nested worktree inside the repository and reports five
 unrelated type errors there. That worktree was not changed. Main-tree test paths
 were checked separately after excluding the nested worktree.
+
+Sizing no longer escalates to an unmeasured larger sandbox after a timeout. It
+uses Small only without history, then the cheapest measured successful size
+within the deadline. If none qualifies, it requires an operator decision rather
+than starting an unsized benchmark. Workload histories remain separate inputs.
 
 The migration remains disabled. Open gates include independent kit/image
 signature qualification, restart-managed supervisor deployment and admission
