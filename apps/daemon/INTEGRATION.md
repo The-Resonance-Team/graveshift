@@ -104,6 +104,9 @@ Stored Project repository links supply their own installation ID and take preced
 this static map. The map is a fallback for explicit static Project grants when no stored link
 exists. Missing, inaccessible, or conflicting mappings fail closed.
 `GRAVESHIFT_VERIFY_TIMEOUT_MS` bounds verification; `GRAVESHIFT_DASHBOARD_URL` is optional.
+The API uses `GRAVESHIFT_GITHUB_APP_ID` and `GRAVESHIFT_GITHUB_PRIVATE_KEY` for
+issue/PR synchronization. `GRAVESHIFT_GITHUB_WEBHOOK_SECRET` enables the signed webhook
+route. Webhook issue and merge events never change Haunting state.
 
 Collectors use optional `GRAVESHIFT_DOCKER_URL`, `GRAVESHIFT_K8S_ENABLED`,
 `GRAVESHIFT_K8S_NAMESPACES` (JSON array), `GRAVESHIFT_PROMETHEUS_URL`, and

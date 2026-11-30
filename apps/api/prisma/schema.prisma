@@ -100,6 +100,7 @@ model Project {
   deploys          Deploy[]
   githubRepos      GithubRepository[]
   githubAuthStates GithubAuthState[]
+  githubIssues     GithubIssueLink[]
 
   @@unique([orgId, slug])
   @@index([orgId])
@@ -138,6 +139,7 @@ model GithubRepository {
   updatedAt       DateTime            @updatedAt @map("updated_at")
   project         Project             @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
   services        GithubServiceLink[]
+  issues          GithubIssueLink[]
 
   @@unique([projectId, githubId])
   @@unique([projectId, id])
@@ -154,6 +156,51 @@ model GithubServiceLink {
   @@id([projectId, service])
   @@index([projectId, repositoryId])
   @@map("github_service_links")
+}
+
+model GithubIssueLink {
+  id                  String           @id @default(uuid())
+  projectId           String           @map("project_id")
+  workItemId          String           @map("work_item_id")
+  repositoryId        String           @map("repository_id")
+  incidentId          String           @map("incident_id")
+  marker              String           @unique
+  issueTitle          String           @map("issue_title")
+  issueBody           String           @map("issue_body")
+  issueNumber         Int?             @map("issue_number")
+  issueUrl            String?          @map("issue_url")
+  state               String           @default("pending")
+  desiredState        String?          @map("desired_state")
+  creationLeaseUntil  DateTime?        @map("creation_lease_until")
+  creationAttempts    Int              @default(0) @map("creation_attempts")
+  prNumber            Int?             @map("pr_number")
+  prUrl               String?          @map("pr_url")
+  prCommentedAt       DateTime?        @map("pr_commented_at")
+  prCommentLeaseUntil DateTime?        @map("pr_comment_lease_until")
+  prMergedAt          DateTime?        @map("pr_merged_at")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+  project             Project          @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  workItem            WorkItem         @relation(fields: [projectId, workItemId], references: [projectId, id], onDelete: Cascade)
+  repository          GithubRepository @relation(fields: [projectId, repositoryId], references: [projectId, id], onDelete: Cascade)
+
+  @@unique([projectId, workItemId])
+  @@unique([repositoryId, issueNumber])
+  @@index([repositoryId, issueNumber])
+  @@index([state, creationLeaseUntil])
+  @@index([desiredState, creationLeaseUntil])
+  @@index([prCommentedAt, prCommentLeaseUntil])
+  @@map("github_issue_links")
+}
+
+model GithubWebhookDelivery {
+  deliveryId  String   @id @map("delivery_id")
+  event       String
+  action      String?
+  payloadHash String   @map("payload_hash")
+  receivedAt  DateTime @default(now()) @map("received_at")
+
+  @@map("github_webhook_deliveries")
 }
 
 model Deploy {
@@ -225,6 +272,7 @@ model WorkItem {
   version         Int              @default(0)
   attempts        FixAttempt[]
   commands        WorkCommand[]
+  githubIssue     GithubIssueLink?
 
   @@unique([projectId, id])
   @@index([projectId])
@@ -296,16 +344,16 @@ model Haunting {
 }
 
 model AuditEntry {
-  projectId    String   @map("project_id")
-  eventKey     String?  @map("event_key")
-  seq          Int
-  at           DateTime
-  actor        String
-  type         String
-  incidentId   String?  @map("incident_id")
-  payload      Json
-  prevHash     String   @map("prev_hash")
-  hash         String
+  projectId  String   @map("project_id")
+  eventKey   String?  @map("event_key")
+  seq        Int
+  at         DateTime
+  actor      String
+  type       String
+  incidentId String?  @map("incident_id")
+  payload    Json
+  prevHash   String   @map("prev_hash")
+  hash       String
 
   @@id([projectId, seq])
   @@unique([projectId, eventKey])

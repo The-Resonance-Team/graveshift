@@ -1456,6 +1456,54 @@
         ]
       }
     },
+    "/api/github/issue-settings": {
+      "post": {
+        "operationId": "GithubConnectController_issueSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubIssueSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Automatic issue creation settings for one Project service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "updated"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "github"
+        ]
+      }
+    },
     "/api/github/callback": {
       "get": {
         "operationId": "GithubConnectController_finish",
@@ -4667,6 +4715,33 @@
           "installationId",
           "fullName",
           "service"
+        ]
+      },
+      "GithubIssueSettingsDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[0-9]{1,20}$"
+          },
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "autoIssues": {
+            "type": "boolean"
+          },
+          "confirmPublic": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "projectId",
+          "service",
+          "autoIssues",
+          "confirmPublic"
         ]
       },
       "CreateDeployDto": {

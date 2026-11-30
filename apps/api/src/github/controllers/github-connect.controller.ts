@@ -4,13 +4,17 @@ import { z } from 'zod';
 
 import { RequestAccountId } from '../../identity/controllers/account.controller';
 import { AccountAuthGuard } from '../../identity/guards/account-auth.guard';
-import { GithubCallbackDto, GithubConnectDto } from '../github.dto';
+import { GithubCallbackDto, GithubConnectDto, GithubIssueSettingsDto } from '../github.dto';
 import { GithubConnectService } from '../services/github-connect.service';
+import { GithubSyncService } from '../services/github-sync.service';
 
 @ApiTags('github')
 @Controller('api/github')
 export class GithubConnectController {
-  constructor(private readonly github: GithubConnectService) {}
+  constructor(
+    private readonly github: GithubConnectService,
+    private readonly sync: GithubSyncService,
+  ) {}
 
   @Post('connect')
   @HttpCode(200)
@@ -23,6 +27,19 @@ export class GithubConnectController {
   })
   start(@RequestAccountId() accountId: string, @Body() input: GithubConnectDto) {
     return this.github.start(accountId, input);
+  }
+
+  @Post('issue-settings')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(AccountAuthGuard)
+  @ApiBearerAuth()
+  @ApiOkResponse({
+    description: 'Automatic issue creation settings for one Project service.',
+    standardSchema: z.object({ updated: z.literal(true) }),
+  })
+  issueSettings(@RequestAccountId() accountId: string, @Body() input: GithubIssueSettingsDto) {
+    return this.sync.settings(accountId, input).then(() => ({ updated: true as const }));
   }
 
   @Get('callback')

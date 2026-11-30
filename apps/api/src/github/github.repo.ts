@@ -101,6 +101,10 @@ export class GithubRepo {
             ...(!verified.private && prior?.publicConfirmed !== true ? { autoIssues: false } : {}),
           },
         });
+        await tx.githubIssueLink.updateMany({
+          where: { repositoryId: repo.id, state: 'blocked' },
+          data: { state: 'pending', creationLeaseUntil: null },
+        });
         if (!mapped) {
           await tx.githubServiceLink.create({
             data: { projectId: state.projectId, service: state.service, repositoryId: repo.id },

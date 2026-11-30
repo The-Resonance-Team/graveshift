@@ -10,6 +10,8 @@ import { workItem } from '../../test/fakes/fake-fix-deps';
 import { InternalGuard } from '../internal/internal.guard';
 import { InternalWorkController } from './controllers/internal-work.controller';
 import { WorkItemRepo } from './work-item.repo';
+import { noGithubSync } from '../github/testing/github-sync.fixture';
+import { GithubSyncService } from '../github/services/github-sync.service';
 
 const caller = { projectId: 'project-1', actor: 'daemon', commandId: 'command-1' };
 const attempt: FixAttempt = {
@@ -97,6 +99,7 @@ describe('private Work item state DTO boundary', () => {
         InternalGuard,
         { provide: ConfigService, useValue: new ConfigService(TEST_ROOT_ENV) },
         { provide: WorkItemRepo, useValue: runtime },
+        { provide: GithubSyncService, useValue: noGithubSync },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });
@@ -158,7 +161,17 @@ describe('private Work item state DTO boundary', () => {
         .auth(TEST_ROOT_ENV.GRAVESHIFT_API_INTERNAL_TOKEN, { type: 'bearer' })
         .send({ caller, input })
         .expect(200);
-      expect(calls.slice(before)).toEqual([{ method, args: [{ caller, id: 'work-1', input }] }]);
+      const expected = { caller, id: 'work-1', input };
+      expect(calls.slice(before)).toEqual([
+        {
+          method,
+          args: [
+            method === 'recordPublication'
+              ? { ...expected, onRecorded: expect.any(Function) }
+              : expected,
+          ],
+        },
+      ]);
     },
   );
 

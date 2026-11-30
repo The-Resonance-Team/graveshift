@@ -14,6 +14,8 @@ import { HauntingController } from './haunting.controller';
 import { HauntingRepo } from './haunting.repo';
 import { HauntingService } from './haunting.service';
 import { HAUNTING_FIXTURE } from './testing/haunting.fixture';
+import { noGithubSync } from '../github/testing/github-sync.fixture';
+import { GithubSyncService } from '../github/services/github-sync.service';
 
 const token = 'haunting-test-internal-only-32-chars';
 const body = {
@@ -46,6 +48,7 @@ describe('private Haunting boundary', () => {
         },
         { provide: HauntingRepo, useValue: { upsert, list, get, context } },
         { provide: DeploymentClosure, useValue: new DeploymentClosure(deploys) },
+        { provide: GithubSyncService, useValue: noGithubSync },
       ],
     }).compile();
     app = moduleRef.createNestApplication();

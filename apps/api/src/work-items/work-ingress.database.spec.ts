@@ -19,6 +19,7 @@ import {
 } from './testing/work-db.fixture';
 import { WorkIngressService } from './work-ingress.service';
 import { testProjectGrant } from '../internal/testing/project-grant.fixture';
+import { noGithubSync } from '../github/testing/github-sync.fixture';
 
 const input = { projectId: 'project-1', eventId: 'event-1', incidentId: 'haunting-1' };
 
@@ -38,6 +39,7 @@ describe.skipIf(!dbTestEnabled)('verified Haunting to durable Work item ingress'
       fixture.repo,
       testProjectGrant(['project-1']),
       { agents: [{ ...agent, description: 'failure runtime restart-loop code bug' }] },
+      noGithubSync,
     );
     return { service, hauntings, view };
   }
@@ -236,6 +238,7 @@ describe.skipIf(!dbTestEnabled)('verified Haunting to durable Work item ingress'
       fixture.repo,
       testProjectGrant(['project-1']),
       { agents: [] },
+      noGithubSync,
     );
     expect(await service.fromHaunting(input)).toMatchObject({
       created: true,

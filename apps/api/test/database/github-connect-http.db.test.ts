@@ -13,6 +13,8 @@ import { rootEnvSchema } from '../../src/config/env.schema';
 import { GithubConnectController } from '../../src/github/controllers/github-connect.controller';
 import { GithubOauth } from '../../src/github/github-oauth';
 import { GithubRepo } from '../../src/github/github.repo';
+import { noGithubSync } from '../../src/github/testing/github-sync.fixture';
+import { GithubSyncService } from '../../src/github/services/github-sync.service';
 import { GithubConnectService } from '../../src/github/services/github-connect.service';
 import { AccountAuthGuard } from '../../src/identity/guards/account-auth.guard';
 import { ACCOUNT_JWT_AUDIENCE, IDENTITY_REPO } from '../../src/identity/identity.types';
@@ -58,6 +60,7 @@ describe.skipIf(!dbTestEnabled)('GitHub Account authorization over HTTP', () => 
         { provide: AUDIT_SINK, useValue: new AuditRepo(db) },
         { provide: IDENTITY_REPO, useValue: new PrismaIdentityRepo(db) },
         { provide: GithubOauth, useValue: { verify } },
+        { provide: GithubSyncService, useValue: noGithubSync },
         { provide: authConfig.KEY, useValue: TEST_CONFIG },
         { provide: ConfigService, useValue: new ConfigService(env) },
       ],

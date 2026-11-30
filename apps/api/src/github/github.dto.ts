@@ -1,5 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export const GITHUB_OAUTH_ISSUER = 'https://github.com/login/oauth';
 
@@ -34,6 +42,26 @@ export class GithubConnectDto {
   @MinLength(1)
   @MaxLength(100)
   service!: string;
+}
+
+export class GithubIssueSettingsDto {
+  @ApiProperty({ pattern: '^[0-9]{1,20}$' })
+  @Matches(/^[0-9]{1,20}$/)
+  projectId!: string;
+
+  @ApiProperty({ minLength: 1, maxLength: 100 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  service!: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  autoIssues!: boolean;
+
+  @ApiProperty({ default: false })
+  @IsBoolean()
+  confirmPublic!: boolean;
 }
 
 export class GithubCallbackDto {

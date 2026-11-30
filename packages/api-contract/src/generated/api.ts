@@ -50,6 +50,9 @@ export interface paths {
   "/api/github/connect": {
     post: operations["GithubConnectController_start"];
   };
+  "/api/github/issue-settings": {
+    post: operations["GithubConnectController_issueSettings"];
+  };
   "/api/github/callback": {
     get: operations["GithubConnectController_finish"];
   };
@@ -155,6 +158,13 @@ export interface components {
       installationId: string;
       fullName: string;
       service: string;
+    };
+    GithubIssueSettingsDto: {
+      projectId: string;
+      service: string;
+      autoIssues: boolean;
+      /** @default false */
+      confirmPublic: boolean;
     };
     CreateDeployDto: {
       /**
@@ -672,6 +682,24 @@ export interface operations {
           "application/json": {
             /** Format: uri */
             authorizationUrl: string;
+          };
+        };
+      };
+    };
+  };
+  GithubConnectController_issueSettings: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GithubIssueSettingsDto"];
+      };
+    };
+    responses: {
+      /** @description Automatic issue creation settings for one Project service. */
+      200: {
+        content: {
+          "application/json": {
+            /** @enum {boolean} */
+            updated: true;
           };
         };
       };
