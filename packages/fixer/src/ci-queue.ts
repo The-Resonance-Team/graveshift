@@ -23,7 +23,7 @@ export function createCiQueue(db: Database, limit = 100) {
       seq INTEGER PRIMARY KEY,
       job_key TEXT NOT NULL UNIQUE,
       payload TEXT NOT NULL,
-      state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'uncertain', 'done')),
+      state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'uncertain', 'stale', 'done', 'blocked')),
       owner TEXT
     ) STRICT;
   `);
@@ -31,14 +31,18 @@ export function createCiQueue(db: Database, limit = 100) {
     const job = CiJobSchema.parse(input);
     if (ciJobKey(job) !== job.jobKey) throw new Error('broker job identity is invalid');
     const existing = db
-      .query('SELECT payload FROM sandbox_ci_jobs WHERE job_key = ?')
+      .query('SELECT payload, state FROM sandbox_ci_jobs WHERE job_key = ?')
       .get(job.jobKey);
     if (existing) {
-      const previous = CiJobSchema.parse(
-        JSON.parse(z.object({ payload: z.string() }).parse(existing).payload),
-      );
+      const prior = z.object({ state: z.string(), payload: z.string() }).parse(existing);
+      const previous = CiJobSchema.parse(JSON.parse(prior.payload));
       if (previous.repository !== job.repository) throw new Error('broker job identity changed');
-      return false;
+      if (prior.state !== 'stale') return false;
+      // A new signed delivery for a stale revision must be admissible again.
+      db.query("UPDATE sandbox_ci_jobs SET state = 'queued', owner = NULL WHERE job_key = ?").run(
+        job.jobKey,
+      );
+      return true;
     }
     const count = z
       .object({ total: z.number().int().nonnegative() })
@@ -82,6 +86,19 @@ export function createCiQueue(db: Database, limit = 100) {
   return {
     enqueue: async (job: CiJob): Promise<boolean> => enqueueTx.immediate(job),
     claim: (): CiClaim | null => claimTx.immediate(),
+    // Only a trusted reconciler may call this with confirmed sandbox deletion.
+    reconcile(claim: CiClaim, status: 'blocked' | 'stale'): void {
+      if (status !== 'blocked' && status !== 'stale')
+        throw new Error('broker reconciliation is invalid');
+      const job = CiJobSchema.parse(claim.job);
+      if (ciJobKey(job) !== job.jobKey) throw new Error('broker job identity is invalid');
+      const result = db
+        .query(
+          "UPDATE sandbox_ci_jobs SET state = ?, owner = NULL WHERE job_key = ? AND owner = ? AND state IN ('running', 'uncertain')",
+        )
+        .run(status === 'blocked' ? 'blocked' : 'done', job.jobKey, claim.owner);
+      if (result.changes !== 1) throw new Error('broker claim is not owned');
+    },
     finish(claim: CiClaim, status: 'published' | 'stale' | 'uncertain'): void {
       if (!['published', 'stale', 'uncertain'].includes(status))
         throw new Error('broker result is invalid');
@@ -89,9 +106,9 @@ export function createCiQueue(db: Database, limit = 100) {
       if (ciJobKey(job) !== job.jobKey) throw new Error('broker job identity is invalid');
       const result = db
         .query(
-          "UPDATE sandbox_ci_jobs SET state = ?, owner = NULL WHERE job_key = ? AND owner = ? AND state = 'running'",
+          "UPDATE sandbox_ci_jobs SET state = ?, owner = CASE WHEN ? = 'uncertain' THEN owner ELSE NULL END WHERE job_key = ? AND owner = ? AND state = 'running'",
         )
-        .run(status === 'uncertain' ? 'uncertain' : 'done', job.jobKey, claim.owner);
+        .run(status === 'published' ? 'done' : status, status, job.jobKey, claim.owner);
       if (result.changes !== 1) throw new Error('broker claim is not owned');
     },
   };

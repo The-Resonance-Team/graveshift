@@ -269,3 +269,32 @@ or audit implementation. The proxy, adapter, and frame codec are not connected
 to a private relay or to production. Pattern-based redaction is not proof that
 all secrets are removed. Keep this path disabled until provider usage, trusted
 tool schemas, transport, persistent accounting, and isolation are verified.
+
+## Review follow-up and verification status
+
+The preliminary broker now keeps stale results distinct from successful terminal
+results. A new authenticated delivery can therefore run a revision that becomes
+current again. An uncertain attempt still blocks all later work and retains its
+owner. A trusted reconciler must confirm sandbox deletion before it moves that
+attempt to `blocked`; a blocked revision requires another reconciliation before
+it can run again. This adds a recovery operation, not automatic orphan
+reconciliation. The broker service and its reconciliation caller are still
+missing, so no production job can be released by this change alone.
+
+On 2026-11-30, full-tree formatting, lint and typechecking passed. The main-tree
+unit run passed 1,375 tests with 409 skipped. Typechecked package/API/daemon
+tests passed 1,232 with 266 skipped, typechecked emulation passed 32, and the
+isolated Docker Postgres suite passed 749. The root `test:check` command also
+scans a separate nested worktree inside the repository and reports five
+unrelated type errors there. That worktree was not changed. Main-tree test paths
+were checked separately after excluding the nested worktree.
+
+The migration remains disabled. Open gates include independent kit/image
+signature qualification, restart-managed supervisor deployment and admission
+proof, strict registry networking, separate agent execution, durable budget and
+audit services, private relay transport, trusted tool schemas, real-provider
+usage accounting, broker deployment and App provisioning, and cloud SDK and
+workload validation. Pattern-based redaction is not proof that all secrets are
+removed. Uncertain opening still preserves the disposable workspace because a
+late sandbox may have been created; a trusted opener may release it only when
+failure occurred before any sandbox could be started.
