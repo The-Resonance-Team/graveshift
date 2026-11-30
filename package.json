@@ -53,5 +53,8 @@
     "reflect-metadata": "0.2.2",
     "typescript": "7.0.2",
     "zod": "4.6.7"
+  },
+  "patchedDependencies": {
+    "openapi-typescript@7.13.0": "patches/openapi-typescript@7.13.0.patch"
   }
 }

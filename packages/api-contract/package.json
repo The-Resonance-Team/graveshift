@@ -13,6 +13,7 @@
     "generate:check": "cd ../../apps/api && bun ../../packages/api-contract/scripts/generate.ts --check"
   },
   "devDependencies": {
-    "openapi-typescript": "7.13.0"
+    "openapi-typescript": "7.13.0",
+    "typescript5": "npm:typescript@5.9.3"
   }
 }
