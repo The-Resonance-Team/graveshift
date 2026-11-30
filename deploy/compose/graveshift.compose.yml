@@ -107,7 +107,7 @@ services:
 
   postgres:
     # Local durable store. The default password is a local placeholder, not a secret.
-    image: postgres:18.7
+    image: postgres:19.0
     restart: unless-stopped
     environment:
       POSTGRES_USER: graveshift
