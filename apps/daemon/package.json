@@ -9,7 +9,7 @@
     "start": "bun src/main.ts"
   },
   "dependencies": {
-    "@effect/platform-bun": "4.1.6",
+    "@effect/platform-bun": "4.1.7",
     "@graveshift/agents": "workspace:*",
     "@graveshift/core": "workspace:*",
     "@graveshift/diagnoser": "workspace:*",
@@ -25,7 +25,7 @@
     "@graveshift/sources-k8s": "workspace:*",
     "@graveshift/watcher": "workspace:*",
     "@graveshift/work": "workspace:*",
-    "effect": "4.1.6",
+    "effect": "4.1.7",
     "zod": "4.6.7"
   },
   "devDependencies": {
