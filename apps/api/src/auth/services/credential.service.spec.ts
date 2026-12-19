@@ -86,7 +86,7 @@ describe.skipIf(!dbTestEnabled)('CredentialService', () => {
     await expect(service.issue(dto({ scopes: ['tokens:manage'] }), principal)).rejects.toThrow();
     await expect(service.issue(dto({ scopes: ['events:publish'] }), principal)).rejects.toThrow();
     await expect(service.issue(dto({ scopes: ['audit:read'] }), principal)).rejects.toThrow();
-    expect(
+    await expect(
       service.issue(dto({ kind: 'plugin', scopes: ['events:publish'], service: 'api' }), principal),
     ).resolves.toBeDefined();
   });

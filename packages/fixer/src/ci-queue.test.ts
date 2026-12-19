@@ -126,17 +126,17 @@ test('the daemon attempt limit is configurable without allowing uncertain work',
         pullNumber,
         jobKey: ciJobKey({ ...base, pullNumber }),
       });
-    expect(
+    await expect(
       queue.enqueue({ ...base, pullNumber: 1, jobKey: ciJobKey({ ...base, pullNumber: 1 }) }),
     ).resolves.toBe(true);
-    expect(enqueue(2)).resolves.toBe(true);
+    await expect(enqueue(2)).resolves.toBe(true);
     const first = queue.claim();
     if (!first) throw new Error('first job missing');
     const second = queue.claim();
     if (!second) throw new Error('second job missing');
     expect(queue.claim()).toBeNull();
     queue.finish(second, 'published');
-    expect(enqueue(3)).resolves.toBe(true);
+    await expect(enqueue(3)).resolves.toBe(true);
     expect(queue.claim()).not.toBeNull();
     queue.finish(first, 'uncertain');
     expect(queue.claim()).toBeNull();
