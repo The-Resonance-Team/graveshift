@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { validEnvelope } from '../../../test/fakes/auth-test-helpers';
 import { EventPollService, type EventPollResult, type PollParams } from './events.service';

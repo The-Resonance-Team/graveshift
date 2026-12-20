@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { iso, policy, SECRET, setup, signed, T0, unsigned } from './test-helpers';
 import { signRequest, verifyHmac } from './sign';
