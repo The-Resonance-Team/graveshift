@@ -1,0 +1,24 @@
+# Keep the build context small and never ship local secrets or artifacts.
+.git
+.github
+node_modules
+**/node_modules
+.turbo
+**/.turbo
+.next
+**/.next
+dist
+**/dist
+build
+**/build
+coverage
+**/coverage
+reports
+docs
+tests
+.kiro
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
