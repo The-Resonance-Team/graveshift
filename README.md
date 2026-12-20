@@ -24,10 +24,11 @@ See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Glossar
 
 Requires the pinned Bun version in `package.json` and Docker. Check the installed build against `.bun-revision`. Configure an untracked `.env` using `.env.example`. Set `DATABASE_URL`, two distinct strong internal tokens (`GRAVESHIFT_API_INTERNAL_TOKEN` and `GRAVESHIFT_DAEMON_INTERNAL_TOKEN`), and a separate `GRAVESHIFT_OAUTH_JWT_SECRET`. There is no host-wide project id: the authenticated OAuth client supplies the Project. [ADR 0023](docs/adr/0023-organization-is-the-tenant-root.md) sets the product model: one deployment serves many Organizations, and each Organization owns its Projects directly.
 
-With Node.js and npm installed, install the exact pinned Bun build and check its revision:
+Install the exact pinned Bun build with the official installer and check its revision:
 
 ```sh
-npm install --global "$(node -p "require('./package.json').packageManager")"
+bun_version=$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)
+curl -fsSL https://bun.sh/install | bash -s "bun-v$bun_version"
 bun --revision
 cat .bun-revision
 ```
