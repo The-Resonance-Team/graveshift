@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "typecheck": "bun check --no-script -p ."
+    "start": "next start --experimental-new-server",
+"typecheck": "bun check --no-script -p ."
   },
   "dependencies": {
     "@ai-sdk/react": "4.0.188",
@@ -22,7 +22,7 @@
     "ai": "7.0.183",
     "axios": "1.21.1",
     "jose": "6.2.18",
-    "next": "16.4.6",
+    "next": "16.5.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-hook-form": "7.92.0",
