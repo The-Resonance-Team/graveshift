@@ -11,7 +11,8 @@ concurrency:
   group: pr-hygiene-${{ github.ref }}
   cancel-in-progress: true
 
-jobs  title:
+jobs:
+  title:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
