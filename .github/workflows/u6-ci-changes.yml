@@ -1,0 +1,51 @@
+name: u6-ci-changes
+
+on:
+  push:
+    branches: [main]
+  # Stacked pull requests target earlier stack branches, so do not filter by base branch.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: github.event_name == 'push' || github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ci-affected: ${{ steps.filter.outputs.ci-affected }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 2
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            ci-affected:
+              - 'apps/**'
+              - 'packages/**'
+              - 'examples/**'
+              - 'scripts/**'
+              - 'tests/**'
+              - 'graveshift.config.yaml'
+              - 'deploy/**'
+              - '.github/**'
+              - 'package.json'
+              - 'bun.lock'
+              - 'bunfig.toml'
+              - 'tsconfig*.json'
+              - '.oxlintrc.json'
+              - '.oxfmtrc.json'
+
