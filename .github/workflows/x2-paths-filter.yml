@@ -1,0 +1,13 @@
+name: x2-paths-filter
+on:
+  pull_request:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+                      src:
+                        - 'apps/**'
