@@ -1,6 +1,31 @@
-**/node_modules
+# Context for the shared app image: only workspace manifests and sources are
+# copied, so everything else stays out of the build context.
 .git
-.env*
-.kiro
+.github
+**/node_modules
+.turbo
+**/.turbo
+.next
+**/.next
+dist
+**/dist
+build
+**/build
+coverage
+**/coverage
+reports
+research_notes
 docs
 examples
+tests
+.kiro
+*.log
+.env
+.env.*
+!.env.example
+.npmrc
+.DS_Store
+# Generated locally by bun install; the api image generates its own copy.
+apps/api/src/generated
+# Local git worktree checked out under the repo root (not a build input).
+feat-console-add-fixture-based-operations-worksp
