@@ -44,7 +44,9 @@ function hasPullRequestTrigger(content: string): boolean {
 }
 
 function callsReusableWorkflow(lines: string[]): boolean {
-  return lines.some((line) => /^\s+uses:\s*\.\//.test(line));
+  // A job-level "uses" calls a reusable workflow (local or shared); those jobs
+  // cannot set timeout-minutes (the called workflow owns its own timeouts).
+  return lines.some((line) => /^    uses:\s*\S+\.ya?ml(@\S+)?\s*$/.test(line));
 }
 
 describe('CI workflows', () => {
@@ -130,6 +132,8 @@ describe('CI workflows', () => {
       for (const line of workflow.content.split('\n')) {
         if (!/^\s*-?\s*uses:\s/.test(line)) continue;
         if (/^\s*-?\s*uses:\s*\.\//.test(line)) continue;
+        // Reusable workflow calls are versioned by their moving major tag, not a SHA.
+        if (/^\s*-?\s*uses:\s*\S+\.ya?ml@/.test(line)) continue;
         if (!/\S+@[0-9a-f]{40}\s+#\s+v\S+/.test(line)) {
           invalid.push(`${workflow.name}: ${line.trim()}`);
         }
