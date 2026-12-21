@@ -1,0 +1,13 @@
+name: t4-perms
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  hello:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - run: echo hi

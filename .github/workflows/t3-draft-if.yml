@@ -1,0 +1,9 @@
+name: t3-draft-if
+on:
+  pull_request:
+jobs:
+  hello:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
