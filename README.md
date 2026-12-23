@@ -22,7 +22,7 @@ See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Glossar
 
 ## Local setup
 
-Requires Bun 1.4.4 and Docker. Configure an untracked `.env` using `.env.example`. Set `DATABASE_URL`, two distinct strong internal tokens (`GRAVESHIFT_API_INTERNAL_TOKEN` and `GRAVESHIFT_DAEMON_INTERNAL_TOKEN`), and a separate `GRAVESHIFT_OAUTH_JWT_SECRET`. There is no host-wide project id: the authenticated OAuth client supplies the Project. [ADR 0023](docs/adr/0023-organization-is-the-tenant-root.md) sets the product model: one deployment serves many Organizations, and each Organization owns its Projects directly.
+Requires Bun 1.5.0 and Docker. Configure an untracked `.env` using `.env.example`. Set `DATABASE_URL`, two distinct strong internal tokens (`GRAVESHIFT_API_INTERNAL_TOKEN` and `GRAVESHIFT_DAEMON_INTERNAL_TOKEN`), and a separate `GRAVESHIFT_OAUTH_JWT_SECRET`. There is no host-wide project id: the authenticated OAuth client supplies the Project. [ADR 0023](docs/adr/0023-organization-is-the-tenant-root.md) sets the product model: one deployment serves many Organizations, and each Organization owns its Projects directly.
 
 ```sh
 bun install
