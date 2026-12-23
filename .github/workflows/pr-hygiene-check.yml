@@ -1,4 +1,4 @@
-name: pr-hygiene
+name: pr-hygiene-check
 
 on:
   pull_request:
