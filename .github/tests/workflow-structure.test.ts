@@ -87,8 +87,8 @@ describe('CI workflows', () => {
     expect(unguarded).toEqual([]);
   });
 
-  test('verify depends on every job in ci.yml', () => {
-    const ci = workflows.find((workflow) => workflow.name === 'ci.yml');
+  test('verify depends on every job in ci-build.yml', () => {
+    const ci = workflows.find((workflow) => workflow.name === 'ci-build.yml');
     expect(ci).toBeDefined();
     const blocks = jobBlocks(ci!.content);
     const verifyLines = blocks.get('verify') ?? [];
@@ -108,7 +108,7 @@ describe('CI workflows', () => {
   });
 
   test('the database gate runs test:database without a Graveshift daemon', () => {
-    const ci = workflows.find((workflow) => workflow.name === 'ci.yml');
+    const ci = workflows.find((workflow) => workflow.name === 'ci-build.yml');
     expect(ci).toBeDefined();
     const job = jobBlocks(ci!.content).get('test-database');
     expect(job).toBeDefined();
@@ -118,7 +118,7 @@ describe('CI workflows', () => {
   });
 
   test('CI enforces API client placement and runs Emulate contracts', () => {
-    const ci = workflows.find((workflow) => workflow.name === 'ci.yml');
+    const ci = workflows.find((workflow) => workflow.name === 'ci-build.yml');
     expect(ci).toBeDefined();
     const jobs = jobBlocks(ci!.content);
     expect(jobs.get('lint')?.join('\n')).toContain('bun run check:api-clients');
@@ -150,7 +150,7 @@ describe('CI workflows', () => {
   });
 
   test('root tests, config and Bun changes run the CI gates', () => {
-    const content = workflows.find((workflow) => workflow.name === 'ci.yml')?.content ?? '';
+    const content = workflows.find((workflow) => workflow.name === 'ci-build.yml')?.content ?? '';
     for (const input of ['tests/**', 'graveshift.config.yaml', 'bunfig.toml']) {
       expect(content).toContain(`- '${input}'`);
     }

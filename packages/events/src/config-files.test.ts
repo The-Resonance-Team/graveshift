@@ -12,7 +12,7 @@ const runbook = await Bun.file(
   join(here, '../../../docs/runbooks/nats-jetstream-backup.md'),
 ).text();
 const natsCompose = compose.match(/^  nats:\n([\s\S]*?)(?=^networks:)/m)?.[1] ?? '';
-const ci = await Bun.file(join(here, '../../../.github/workflows/ci.yml')).text();
+const ci = await Bun.file(join(here, '../../../.github/workflows/ci-build.yml')).text();
 
 describe('declarative NATS config matches the code', () => {
   test('stream config matches the one stream definition', async () => {
