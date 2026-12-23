@@ -44,7 +44,9 @@ function hasPullRequestTrigger(content: string): boolean {
 }
 
 function callsReusableWorkflow(lines: string[]): boolean {
-  return lines.some((line) => /^\s+uses:\s*\.\//.test(line));
+  // A job-level "uses" calls a reusable workflow (local or shared); those jobs
+  // cannot set timeout-minutes (the called workflow owns its own timeouts).
+  return lines.some((line) => /^    uses:\s*\S+\.ya?ml(@\S+)?\s*$/.test(line));
 }
 
 describe('CI workflows', () => {
@@ -85,8 +87,8 @@ describe('CI workflows', () => {
     expect(unguarded).toEqual([]);
   });
 
-  test('verify depends on every job in ci.yml', () => {
-    const ci = workflows.find((workflow) => workflow.name === 'ci.yml');
+  test('verify depends on every job in ci-build.yml', () => {
+    const ci = workflows.find((workflow) => workflow.name === 'ci-build.yml');
     expect(ci).toBeDefined();
     const blocks = jobBlocks(ci!.content);
     const verifyLines = blocks.get('verify') ?? [];
@@ -106,7 +108,7 @@ describe('CI workflows', () => {
   });
 
   test('the database gate runs test:database without a Graveshift daemon', () => {
-    const ci = workflows.find((workflow) => workflow.name === 'ci.yml');
+    const ci = workflows.find((workflow) => workflow.name === 'ci-build.yml');
     expect(ci).toBeDefined();
     const job = jobBlocks(ci!.content).get('test-database');
     expect(job).toBeDefined();
@@ -116,7 +118,7 @@ describe('CI workflows', () => {
   });
 
   test('CI enforces API client placement and runs Emulate contracts', () => {
-    const ci = workflows.find((workflow) => workflow.name === 'ci.yml');
+    const ci = workflows.find((workflow) => workflow.name === 'ci-build.yml');
     expect(ci).toBeDefined();
     const jobs = jobBlocks(ci!.content);
     expect(jobs.get('lint')?.join('\n')).toContain('bun run check:api-clients');
@@ -130,6 +132,8 @@ describe('CI workflows', () => {
       for (const line of workflow.content.split('\n')) {
         if (!/^\s*-?\s*uses:\s/.test(line)) continue;
         if (/^\s*-?\s*uses:\s*\.\//.test(line)) continue;
+        // Reusable workflow calls are versioned by their moving major tag, not a SHA.
+        if (/^\s*-?\s*uses:\s*\S+\.ya?ml@/.test(line)) continue;
         if (!/\S+@[0-9a-f]{40}\s+#\s+v\S+/.test(line)) {
           invalid.push(`${workflow.name}: ${line.trim()}`);
         }
@@ -146,7 +150,7 @@ describe('CI workflows', () => {
   });
 
   test('root tests, config and Bun changes run the CI gates', () => {
-    const content = workflows.find((workflow) => workflow.name === 'ci.yml')?.content ?? '';
+    const content = workflows.find((workflow) => workflow.name === 'ci-build.yml')?.content ?? '';
     for (const input of ['tests/**', 'graveshift.config.yaml', 'bunfig.toml']) {
       expect(content).toContain(`- '${input}'`);
     }

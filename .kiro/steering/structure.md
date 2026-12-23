@@ -45,7 +45,7 @@ graveshift/
 ├── KIRO_USAGE.md · README.md · LICENSE (Apache-2.0) · NOTICE
 ├── bunfig.toml · package.json · tsconfig.base.json
 ├── .oxfmtrc.json · .oxlintrc.json
-└── .github/workflows/ci.yml
+└── .github/workflows/ci-build.yml
 ```
 
 Rules:
