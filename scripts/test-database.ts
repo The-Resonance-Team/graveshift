@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { Client } from 'pg';
 
 const root = resolve(import.meta.dir, '..');
 const port = process.env.GRAVESHIFT_TEST_PG_PORT ?? '55438';
@@ -54,8 +56,23 @@ async function run(command: string[], cwd: string = root) {
 }
 try {
   await run([...compose, 'up', '-d', '--wait', '--wait-timeout', '40']);
-  // prisma.config.ts lives in apps/api on this branch; run migrations from there.
-  await run(['bun', 'x', '--no-install', 'prisma', 'migrate', 'deploy'], resolve(root, 'apps/api'));
+  // Prisma 8 migration graph lives in apps/api; apply it to the throwaway DB.
+  await run(
+    ['bun', 'x', '--bun', '--no-install', 'prisma', 'db', 'migrate', '--no-advance-ref'],
+    resolve(root, 'apps/api'),
+  );
+  // Reapply the unmanaged PL/pgSQL enforcement retained from the v7 migrations.
+  const enforcement = readFileSync(
+    resolve(root, 'apps/api/migrations/unmanaged-enforcement.sql'),
+    'utf8',
+  );
+  const client = new Client({ connectionString: env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(enforcement);
+  } finally {
+    await client.end();
+  }
   const suites = [
     './apps/api/test/database',
     './apps/api/src/actions',

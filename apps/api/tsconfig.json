@@ -3,10 +3,7 @@
   "compilerOptions": {
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
-    "erasableSyntaxOnly": false,
-    "paths": {
-      "@prisma/client": ["./src/generated/prisma/client.ts"]
-    }
+    "erasableSyntaxOnly": false
   },
   "include": ["src/**/*.ts", "test/**/*.ts"]
 }

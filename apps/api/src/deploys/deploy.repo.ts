@@ -1,24 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { redact } from '@graveshift/redactor';
+import { optionalFilters } from '@prisma/orm-postgres/orm-client';
 
 import { inAuditTransaction } from '../audit/audit.transaction';
 import { AUDIT_SINK, type AuditSink } from '../audit/audit.sink';
 import { PrismaService } from '../infra/prisma.service';
+import type { Deploy as DeployRow } from '../prisma/models';
 import { AppendOnlyDeployError, type DeployRecord } from './deploy.types';
-
-type DeployRow = {
-  id: string;
-  projectId: string;
-  deploymentId: string;
-  environment: string;
-  title: string;
-  dateStarted: Date;
-  dateFinished: Date | null;
-  url: string | null;
-  closedAt: Date | null;
-  createdAt: Date;
-};
 
 const toRecord = (row: DeployRow): DeployRecord => ({
   projectId: row.projectId,
@@ -51,9 +40,11 @@ export class DeployRepo {
     deploymentId: string,
     environment: string,
   ): Promise<DeployRecord | undefined> {
-    const row = await this.db.deploy.findFirst({
-      where: { projectId, deploymentId, environment },
-    });
+    const row = await this.db.orm.public.Deploy.where({
+      projectId,
+      deploymentId,
+      environment,
+    }).first();
     return row === null ? undefined : toRecord(row);
   }
 
@@ -68,16 +59,14 @@ export class DeployRepo {
     actor: string;
   }): Promise<DeployRecord> {
     return inAuditTransaction(this.db, async (tx) => {
-      const row = await tx.deploy.create({
-        data: {
-          projectId: input.projectId,
-          environment: input.environment,
-          deploymentId: input.deploymentId,
-          title: input.title,
-          dateStarted: input.dateStarted,
-          dateFinished: input.dateFinished ?? null,
-          url: input.url ?? null,
-        },
+      const row = await tx.orm.public.Deploy.create({
+        projectId: input.projectId,
+        environment: input.environment,
+        deploymentId: input.deploymentId,
+        title: input.title,
+        dateStarted: input.dateStarted,
+        dateFinished: input.dateFinished ?? null,
+        url: input.url ?? null,
       });
       await this.audit.appendInTx(tx, input.projectId, {
         key: `deploy:created:${randomUUID()}`,
@@ -96,27 +85,27 @@ export class DeployRepo {
   }
 
   async list(projectId?: string, filter: DeployListFilter = {}): Promise<DeployRecord[]> {
-    const rows = await this.db.deploy.findMany({
-      where: {
-        ...(projectId === undefined ? {} : { projectId }),
-        ...(filter.deploymentId === undefined ? {} : { deploymentId: filter.deploymentId }),
-        ...(filter.environment === undefined ? {} : { environment: filter.environment }),
-      },
-      // Order by the columns of deploys_project_id_created_at_id_idx so a filtered
-      // list uses the index instead of a sort.
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-    });
+    // Order by the columns of deploys_project_id_created_at_id_idx so a filtered
+    // list uses the index instead of a sort.
+    const rows = await this.db.orm.public.Deploy.with(
+      (q) => projectId !== undefined && q.where({ projectId }),
+    )
+      .with(optionalFilters(filter))
+      .orderBy([(m) => m.createdAt.desc(), (m) => m.id.asc()])
+      .all();
     return rows.map(toRecord);
   }
 
   /** Closes the first Deployment for this SHA in one Environment. Later events write no entry. */
   async closeFirst(projectId: string, deploymentId: string, environment: string): Promise<boolean> {
     return inAuditTransaction(this.db, async (tx) => {
-      const closed = await tx.deploy.updateMany({
-        where: { projectId, deploymentId, closedAt: null, environment },
-        data: { closedAt: new Date() },
-      });
-      if (closed.count === 0) return false;
+      const closed = await tx.orm.public.Deploy.where({
+        projectId,
+        deploymentId,
+        closedAt: null,
+        environment,
+      }).updateAndCount({ closedAt: new Date() });
+      if (closed === 0) return false;
       await this.audit.appendInTx(tx, projectId, {
         key: `deployment:closed:${randomUUID()}`,
         actor: 'daemon',
@@ -131,10 +120,10 @@ export class DeployRepo {
   async listClosed(
     projectId: string,
   ): Promise<Array<{ deploymentId: string; environment: string }>> {
-    const rows = await this.db.deploy.findMany({
-      where: { projectId, closedAt: { not: null } },
-      select: { deploymentId: true, environment: true },
-    });
+    const rows = await this.db.orm.public.Deploy.where({ projectId })
+      .where((m) => m.closedAt.isNotNull())
+      .select('deploymentId', 'environment')
+      .all();
     return rows.map((row) => ({
       deploymentId: row.deploymentId,
       environment: row.environment,

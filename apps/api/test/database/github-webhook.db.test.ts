@@ -27,40 +27,41 @@ describe.skipIf(!dbTestEnabled)('GitHub webhook inbox', () => {
 
   beforeEach(async () => {
     await resetDatabase(db);
-    const org = await db.organization.create({ data: { name: 'Hooks', slug: 'hooks' } });
-    await db.project.create({
-      data: { projectId: '1001', orgId: org.id, name: 'Hooks', slug: 'hooks' },
+    const org = await db.orm.public.Organization.create({ name: 'Hooks', slug: 'hooks' });
+    await db.orm.public.Project.create({
+      projectId: '1001',
+      orgId: org.id,
+      name: 'Hooks',
+      slug: 'hooks',
     });
-    await db.workItem.create({ data: workItemData('1001', 'work-1') });
-    const repository = await db.githubRepository.create({
-      data: {
-        projectId: '1001',
-        githubId: '12345',
-        installationId: '98765',
-        fullName: 'team/api',
-        private: true,
-        accessible: true,
-      },
+    await db.orm.public.WorkItem.create(workItemData('1001', 'work-1'));
+    const repository = await db.orm.public.GithubRepository.create({
+      projectId: '1001',
+      githubId: '12345',
+      installationId: '98765',
+      fullName: 'team/api',
+      private: true,
+      accessible: true,
     });
     repositoryId = repository.id;
-    await db.githubServiceLink.create({
-      data: { projectId: '1001', service: 'api', repositoryId },
+    await db.orm.public.GithubServiceLink.create({
+      projectId: '1001',
+      service: 'api',
+      repositoryId,
     });
-    await db.githubIssueLink.create({
-      data: {
-        projectId: '1001',
-        workItemId: 'work-1',
-        repositoryId,
-        incidentId: 'haunting-1',
-        marker: 'graveshift:fixture',
-        issueTitle: 'Fixture issue',
-        issueBody: 'Fixture body',
-        issueNumber: 42,
-        issueUrl: 'https://github.com/team/api/issues/42',
-        state: 'open',
-        prNumber: 3,
-        prUrl: 'https://github.com/team/api/pull/3',
-      },
+    await db.orm.public.GithubIssueLink.create({
+      projectId: '1001',
+      workItemId: 'work-1',
+      repositoryId,
+      incidentId: 'haunting-1',
+      marker: 'graveshift:fixture',
+      issueTitle: 'Fixture issue',
+      issueBody: 'Fixture body',
+      issueNumber: 42,
+      issueUrl: 'https://github.com/team/api/issues/42',
+      state: 'open',
+      prNumber: 3,
+      prUrl: 'https://github.com/team/api/pull/3',
     });
     const audit = new AuditRepo(db);
     await new HauntingRepo(db, audit).upsert('1001', 'seed-event', {
@@ -93,15 +94,15 @@ describe.skipIf(!dbTestEnabled)('GitHub webhook inbox', () => {
       received: true,
       duplicate: false,
     });
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({ state: 'closed' });
-    expect(await db.haunting.findFirstOrThrow()).toMatchObject({ state: 'diagnosed' });
-    const audits = await db.auditEntry.count();
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({ state: 'closed' });
+    expect(await db.orm.public.Haunting.firstOrThrow()).toMatchObject({ state: 'diagnosed' });
+    const audits = await db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }));
     await expect(deliver(payload, 'issues', 'closed')).resolves.toEqual({
       received: true,
       duplicate: true,
     });
-    expect(await db.auditEntry.count()).toBe(audits);
-    expect(await db.haunting.findFirstOrThrow()).toMatchObject({ state: 'diagnosed' });
+    expect(await db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).toEqual(audits);
+    expect(await db.orm.public.Haunting.firstOrThrow()).toMatchObject({ state: 'diagnosed' });
   });
 
   test('an unlinked issue and grave labels never cause an action', async () => {
@@ -114,8 +115,8 @@ describe.skipIf(!dbTestEnabled)('GitHub webhook inbox', () => {
       'issues',
       'closed',
     );
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({ state: 'open' });
-    expect(await db.haunting.findFirstOrThrow()).toMatchObject({ state: 'diagnosed' });
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({ state: 'open' });
+    expect(await db.orm.public.Haunting.firstOrThrow()).toMatchObject({ state: 'diagnosed' });
   });
 
   test('a merged pull request does not close the issue or resolve the Haunting', async () => {
@@ -131,11 +132,11 @@ describe.skipIf(!dbTestEnabled)('GitHub webhook inbox', () => {
       'pull_request',
       'closed',
     );
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({
       state: 'open',
       prMergedAt: expect.any(Date),
     });
-    expect(await db.haunting.findFirstOrThrow()).toMatchObject({ state: 'diagnosed' });
+    expect(await db.orm.public.Haunting.firstOrThrow()).toMatchObject({ state: 'diagnosed' });
   });
 
   test('repository removal stops access and retains history', async () => {
@@ -147,15 +148,21 @@ describe.skipIf(!dbTestEnabled)('GitHub webhook inbox', () => {
       'installation_repositories',
       'removed',
     );
-    expect(await db.githubRepository.findFirstOrThrow()).toMatchObject({ accessible: false });
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({ issueNumber: 42 });
-    expect(await db.githubServiceLink.count()).toBe(1);
+    expect(await db.orm.public.GithubRepository.firstOrThrow()).toMatchObject({
+      accessible: false,
+    });
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({ issueNumber: 42 });
+    expect(await db.orm.public.GithubServiceLink.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 
   test('App suspension stops access and retains the issue link', async () => {
     await deliver({ installation: { id: 98765 } }, 'installation', 'suspend');
-    expect(await db.githubRepository.findFirstOrThrow()).toMatchObject({ accessible: false });
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({ issueNumber: 42 });
+    expect(await db.orm.public.GithubRepository.firstOrThrow()).toMatchObject({
+      accessible: false,
+    });
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({ issueNumber: 42 });
   });
 
   test('a delivery id cannot be reused with another payload', async () => {

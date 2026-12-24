@@ -176,13 +176,11 @@ export async function createPlatform(db: PrismaService, config: PlatformConfig =
     async seed(assignee = 'needs_agent_Assigned Agent'): Promise<RecordedHaunting> {
       const facts = context();
       const saved = await seedHaunting();
-      await db.workItem.create({
-        data: {
-          ...workItemData(),
-          assignee,
-          service: saved.incident.service,
-          diagnosis: facts.diagnosis,
-        },
+      await db.orm.public.WorkItem.create({
+        ...workItemData(),
+        assignee,
+        service: saved.incident.service,
+        diagnosis: facts.diagnosis as never,
       });
       return saved;
     },

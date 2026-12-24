@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import type { Queryable } from '../prisma/types';
 import { z } from 'zod';
 
 import { AuditCountersUnavailable } from './audit.errors';
@@ -17,8 +17,8 @@ const usageRow = z.strictObject({
 });
 const spend = z.number().nonnegative().finite();
 
-export function usageQuery(projectId: string, service: string, incidentId: string): Prisma.Sql {
-  return Prisma.sql`
+export function usageQuery(db: Queryable, projectId: string, service: string, incidentId: string) {
+  return db.raw.sql`
     WITH clock AS (
       SELECT statement_timestamp() AT TIME ZONE 'UTC' AS now
     ), bounds AS (
@@ -44,7 +44,15 @@ export function usageQuery(projectId: string, service: string, incidentId: strin
       count(*) FILTER (WHERE cost IS NULL OR cost < 0) AS "unknownCosts",
       sum(cost)::text AS "spentUsd"
     FROM costs
-  `;
+  `
+    .returnsRow({
+      actionsLast10Min: 'pg/int8@1',
+      diagnosisLoops: 'pg/int8@1',
+      modelCalls: 'pg/int8@1',
+      unknownCosts: 'pg/int8@1',
+      spentUsd: 'pg/text@1',
+    })
+    .build();
 }
 
 export function parsePolicyUsage(input: unknown): PolicyUsage {

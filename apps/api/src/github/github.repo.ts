@@ -1,11 +1,26 @@
 import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { redact } from '@graveshift/redactor';
 
 import { AUDIT_SINK, type AuditSink } from '../audit/audit.sink';
 import { inAuditTransaction } from '../audit/audit.transaction';
 import { PrismaService } from '../infra/prisma.service';
+import type { Models } from '../prisma/contract.d.js';
+import { asRow, isUniqueViolation } from '../prisma/errors';
+import type { TransactionClient } from '../prisma/types';
 import type { GithubVerifiedRepo } from './github-oauth';
+
+const REPOSITORY_SELECT = [
+  'id',
+  'githubId',
+  'installationId',
+  'fullName',
+  'private',
+  'accessible',
+  'autoIssues',
+  'publicConfirmed',
+] as const satisfies readonly (keyof Models.public_GithubRepository)[];
+
+type RepositoryRow = Pick<Models.public_GithubRepository, (typeof REPOSITORY_SELECT)[number]>;
 
 export interface GithubPending {
   stateHash: string;
@@ -26,69 +41,42 @@ export class GithubRepo {
   ) {}
 
   /** List every service mapping for one Project, including lost access. */
-  async listForProject(projectId: string) {
-    const links = await this.db.githubServiceLink.findMany({
-      where: { projectId },
-      orderBy: { service: 'asc' },
-      select: {
-        service: true,
-        repository: {
-          select: {
-            id: true,
-            githubId: true,
-            installationId: true,
-            fullName: true,
-            private: true,
-            accessible: true,
-            autoIssues: true,
-            publicConfirmed: true,
-          },
-        },
-      },
-    });
-    return links.map(({ service, repository }) => ({ service, repository }));
+  async listForProject(
+    projectId: string,
+  ): Promise<Array<{ service: string; repository: RepositoryRow }>> {
+    const links = await this.db.orm.public.GithubServiceLink.where({ projectId })
+      .include('repository', (r) => r.select(...REPOSITORY_SELECT))
+      .orderBy((m) => m.service.asc())
+      .all();
+    return links.map(({ service, repository }) => ({ service, repository: asRow(repository) }));
   }
 
   /** Return the Project's service mapping, including lost access, so callers fail closed. */
-  async forService(projectId: string, service: string) {
-    const link = await this.db.githubServiceLink.findFirst({
-      where: { projectId, service },
-      select: {
-        repository: {
-          select: {
-            id: true,
-            githubId: true,
-            installationId: true,
-            fullName: true,
-            private: true,
-            accessible: true,
-            autoIssues: true,
-            publicConfirmed: true,
-          },
-        },
-      },
-    });
-    return link?.repository;
+  async forService(projectId: string, service: string): Promise<RepositoryRow | undefined> {
+    const link = await this.db.orm.public.GithubServiceLink.where({ projectId, service })
+      .include('repository', (r) => r.select(...REPOSITORY_SELECT))
+      .first();
+    return link === null ? undefined : asRow(link.repository);
   }
 
   /** One pending authorization per Account and Project bounds storage and replaces stale attempts. */
   async saveState(input: GithubPending): Promise<void> {
-    await this.db.githubAuthState.upsert({
-      where: { accountId_projectId: { accountId: input.accountId, projectId: input.projectId } },
+    await this.db.orm.public.GithubAuthState.upsert({
       create: input,
       update: input,
+      conflictOn: ['accountId', 'projectId'],
     });
   }
 
   /** Spend a live state exactly once, including across concurrent API instances. */
   async consumeState(stateHash: string, now: Date): Promise<GithubPending | undefined> {
-    return this.db.$transaction(async (tx) => {
-      const state = await tx.githubAuthState.findUnique({ where: { stateHash } });
+    return this.db.transaction(async (tx) => {
+      const state = await tx.orm.public.GithubAuthState.where({ stateHash }).first();
       if (state === null) return undefined;
-      const consumed = await tx.githubAuthState.deleteMany({
-        where: { stateHash, expiresAt: { gt: now } },
-      });
-      return consumed.count === 1 ? state : undefined;
+      const consumed = await tx.orm.public.GithubAuthState.where({ stateHash })
+        .where((m) => m.expiresAt.gt(now))
+        .deleteAndCount();
+      return consumed === 1 ? state : undefined;
     });
   }
 
@@ -96,26 +84,21 @@ export class GithubRepo {
   async link(
     state: GithubPending,
     verified: GithubVerifiedRepo,
-    authorize: (tx: Prisma.TransactionClient) => Promise<boolean>,
+    authorize: (tx: TransactionClient) => Promise<boolean>,
   ): Promise<void> {
     try {
       await inAuditTransaction(this.db, async (tx) => {
         if (!(await authorize(tx)))
           throw new ForbiddenException('Project access is no longer valid');
-        const prior = await tx.githubRepository.findUnique({
-          where: {
-            projectId_githubId: { projectId: state.projectId, githubId: verified.githubId },
-          },
-        });
-        const mapped = await tx.githubServiceLink.findUnique({
-          where: { projectId_service: { projectId: state.projectId, service: state.service } },
-        });
+        const where = { projectId: state.projectId, githubId: verified.githubId };
+        const prior = await tx.orm.public.GithubRepository.where(where).first();
+        const mapped = await tx.orm.public.GithubServiceLink.where({
+          projectId: state.projectId,
+          service: state.service,
+        }).first();
         if (mapped && mapped.repositoryId !== prior?.id)
           throw new ConflictException('The service is already mapped to another repository');
-        const repo = await tx.githubRepository.upsert({
-          where: {
-            projectId_githubId: { projectId: state.projectId, githubId: verified.githubId },
-          },
+        const repo = await tx.orm.public.GithubRepository.upsert({
           create: { ...verified, projectId: state.projectId, accessible: true },
           update: {
             installationId: verified.installationId,
@@ -124,14 +107,17 @@ export class GithubRepo {
             accessible: true,
             ...(!verified.private && prior?.publicConfirmed !== true ? { autoIssues: false } : {}),
           },
+          conflictOn: ['projectId', 'githubId'],
         });
-        await tx.githubIssueLink.updateMany({
-          where: { repositoryId: repo.id, state: 'blocked' },
-          data: { state: 'pending', creationLeaseUntil: null },
-        });
+        await tx.orm.public.GithubIssueLink.where({
+          repositoryId: repo.id,
+          state: 'blocked',
+        }).updateAndCount({ state: 'pending', creationLeaseUntil: null });
         if (!mapped) {
-          await tx.githubServiceLink.create({
-            data: { projectId: state.projectId, service: state.service, repositoryId: repo.id },
+          await tx.orm.public.GithubServiceLink.create({
+            projectId: state.projectId,
+            service: state.service,
+            repositoryId: repo.id,
           });
         }
         await this.audit.appendInTx(tx, state.projectId, {
@@ -147,7 +133,7 @@ export class GithubRepo {
         });
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+      if (isUniqueViolation(error))
         throw new ConflictException('The repository or service changed concurrently');
       throw error;
     }

@@ -1,8 +1,8 @@
-import { describe, expect, test } from 'bun:test';
 import { GENESIS_HASH, makeAuditEntry, type AuditEntry } from '@graveshift/core';
-import type { AuditEntry as PrismaAuditEntry } from '@prisma/client';
+import { describe, expect, test } from 'bun:test';
 
 import type { PrismaService } from '../infra/prisma.service';
+import type { AuditRow } from './audit.select';
 import { AuditRepo } from './audit.repo';
 
 const PROJECT = 'project-1';
@@ -29,23 +29,33 @@ const build = (): AuditEntry[] => {
   return [first, second, third];
 };
 
-const toRow = (entry: AuditEntry): PrismaAuditEntry => ({
-  projectId: PROJECT,
-  eventKey: null,
+const toRow = (entry: AuditEntry): AuditRow => ({
   seq: entry.seq,
   at: new Date(entry.at),
   actor: entry.actor,
-  type: entry.type,
+  eventType: entry.type,
   incidentId: entry.incidentId ?? null,
-  payload: entry.payload as PrismaAuditEntry['payload'],
+  payload: entry.payload as AuditRow['payload'],
   prevHash: entry.prevHash,
   hash: entry.hash,
 });
 
 /** A repository over a fixed row list. No database is used. */
-const repoOver = (rows: PrismaAuditEntry[]) =>
+const repoOver = (rows: AuditRow[]) =>
   new AuditRepo({
-    auditEntry: { findMany: async () => rows },
+    orm: {
+      public: {
+        AuditEntry: {
+          where: () => ({
+            select: () => ({
+              orderBy: () => ({ all: async () => rows, limit: () => ({ all: async () => rows }) }),
+              limit: () => ({ all: async () => rows }),
+              all: async () => rows,
+            }),
+          }),
+        },
+      },
+    },
   } as unknown as PrismaService);
 
 describe('AuditRepo.verifyChain (pure)', () => {

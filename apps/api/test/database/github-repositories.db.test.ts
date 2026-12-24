@@ -10,12 +10,22 @@ import { GithubRepo } from '../../src/github/github.repo';
 import { GithubConnectService } from '../../src/github/services/github-connect.service';
 import { PrismaIdentityRepo } from '../../src/identity/repo/identity.repo';
 import type { PrismaService } from '../../src/infra/prisma.service';
+import { asRow } from '../../src/prisma/errors';
 import { TEST_ROOT_ENV } from '../fakes/auth-test-config';
-import { dbTestEnabled, openTestDatabase, resetDatabase } from './fixtures';
-
-const rejects = (promise: PromiseLike<unknown>) => expect(Promise.resolve(promise));
+import { countRows, dbTestEnabled, openTestDatabase, resetDatabase } from './fixtures';
 
 describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
+  const createAccount = (email: string) =>
+    db.orm.public.Account.create({ email, passwordHash: 'fixture', mustChangePassword: false });
+  const stateFor = (accountId: string, projectId: string, verifier: string) => ({
+    accountId,
+    projectId,
+    installationId: repo.installationId,
+    fullName: repo.fullName,
+    service: 'api',
+    verifier,
+    expiresAt: new Date('2026-11-30T09:10:00.000Z'),
+  });
   let db: PrismaService;
 
   beforeAll(async () => {
@@ -24,14 +34,12 @@ describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
 
   beforeEach(async () => {
     await resetDatabase(db);
-    const first = await db.organization.create({ data: { name: 'First', slug: 'first' } });
-    const second = await db.organization.create({ data: { name: 'Second', slug: 'second' } });
-    await db.project.createMany({
-      data: [
-        { projectId: '1001', orgId: first.id, name: 'First', slug: 'first' },
-        { projectId: '2001', orgId: second.id, name: 'Second', slug: 'second' },
-      ],
-    });
+    const first = await db.orm.public.Organization.create({ name: 'First', slug: 'first' });
+    const second = await db.orm.public.Organization.create({ name: 'Second', slug: 'second' });
+    await db.orm.public.Project.createAll([
+      { projectId: '1001', orgId: first.id, name: 'First', slug: 'first' },
+      { projectId: '2001', orgId: second.id, name: 'Second', slug: 'second' },
+    ]);
   });
 
   afterAll(async () => db?.onModuleDestroy());
@@ -42,92 +50,98 @@ describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
     fullName: 'example/repo',
     private: false,
   };
-
   test('a repository grant belongs to one Project, even when a repository is shared', async () => {
-    const first = await db.githubRepository.create({ data: { ...repo, projectId: '1001' } });
-    const second = await db.githubRepository.create({ data: { ...repo, projectId: '2001' } });
+    const first = await db.orm.public.GithubRepository.create({ ...repo, projectId: '1001' });
+    const second = await db.orm.public.GithubRepository.create({ ...repo, projectId: '2001' });
     expect(first.id).not.toBe(second.id);
     expect(first.accessible).toBe(false);
-    await rejects(
-      db.githubRepository.create({ data: { ...repo, projectId: '1001' } }),
+    await expect(
+      db.orm.public.GithubRepository.create({ ...repo, projectId: '1001' }),
     ).rejects.toBeDefined();
-    await rejects(
-      db.githubRepository.create({ data: { ...repo, projectId: '9999' } }),
+    await expect(
+      db.orm.public.GithubRepository.create({ ...repo, projectId: '9999' }),
     ).rejects.toBeDefined();
   });
-
   test('a service maps to one repository in the same Project', async () => {
-    const first = await db.githubRepository.create({
-      data: { ...repo, projectId: '1001', accessible: true },
+    const first = await db.orm.public.GithubRepository.create({
+      ...repo,
+      projectId: '1001',
+      accessible: true,
     });
-    await db.githubServiceLink.create({
-      data: { projectId: '1001', service: 'api', repositoryId: first.id },
+    await db.orm.public.GithubServiceLink.create({
+      projectId: '1001',
+      service: 'api',
+      repositoryId: first.id,
     });
-    await rejects(
-      db.githubServiceLink.create({
-        data: { projectId: '1001', service: 'api', repositoryId: first.id },
+    await expect(
+      db.orm.public.GithubServiceLink.create({
+        projectId: '1001',
+        service: 'api',
+        repositoryId: first.id,
       }),
     ).rejects.toBeDefined();
-    await rejects(
-      db.githubServiceLink.create({
-        data: { projectId: '2001', service: 'api', repositoryId: first.id },
+    await expect(
+      db.orm.public.GithubServiceLink.create({
+        projectId: '2001',
+        service: 'api',
+        repositoryId: first.id,
       }),
     ).rejects.toBeDefined();
   });
-
   test('automatic issues are opt-in and public repositories need confirmation', async () => {
-    const first = await db.githubRepository.create({ data: { ...repo, projectId: '1001' } });
+    const first = await db.orm.public.GithubRepository.create({ ...repo, projectId: '1001' });
     expect(first.autoIssues).toBe(false);
     expect(first.publicConfirmed).toBe(false);
-    await rejects(
-      db.githubRepository.update({ where: { id: first.id }, data: { autoIssues: true } }),
+    await expect(
+      db.orm.public.GithubRepository.where({ id: first.id }).updateFirst({ autoIssues: true }),
     ).rejects.toBeDefined();
-    const confirmed = await db.githubRepository.update({
-      where: { id: first.id },
-      data: { publicConfirmed: true, autoIssues: true },
+    const confirmed = await db.orm.public.GithubRepository.where({ id: first.id }).updateFirst({
+      publicConfirmed: true,
+      autoIssues: true,
     });
-    expect(confirmed.autoIssues).toBe(true);
-    const privateRepo = await db.githubRepository.create({
-      data: { ...repo, githubId: '12346', private: true, projectId: '1001', autoIssues: true },
+    expect(confirmed?.autoIssues).toBe(true);
+    const privateRepo = await db.orm.public.GithubRepository.create({
+      ...repo,
+      githubId: '12346',
+      private: true,
+      projectId: '1001',
+      autoIssues: true,
     });
     expect(privateRepo.autoIssues).toBe(true);
-    await rejects(
-      db.githubRepository.update({ where: { id: privateRepo.id }, data: { private: false } }),
+    await expect(
+      db.orm.public.GithubRepository.where({ id: privateRepo.id }).updateFirst({ private: false }),
     ).rejects.toBeDefined();
-    await rejects(
-      db.githubRepository.update({ where: { id: first.id }, data: { publicConfirmed: false } }),
+    await expect(
+      db.orm.public.GithubRepository.where({ id: first.id }).updateFirst({
+        publicConfirmed: false,
+      }),
     ).rejects.toBeDefined();
   });
-
   test('lost access does not delete the repository or its service mapping', async () => {
-    const first = await db.githubRepository.create({
-      data: { ...repo, projectId: '1001', accessible: true },
+    const first = await db.orm.public.GithubRepository.create({
+      ...repo,
+      projectId: '1001',
+      accessible: true,
     });
-    await db.githubServiceLink.create({
-      data: { projectId: '1001', service: 'api', repositoryId: first.id },
+    await db.orm.public.GithubServiceLink.create({
+      projectId: '1001',
+      service: 'api',
+      repositoryId: first.id,
     });
     const store = new GithubRepo(db, new AuditRepo(db));
     expect(await store.forService('1001', 'api')).toMatchObject({ githubId: repo.githubId });
     expect(await store.forService('2001', 'api')).toBeUndefined();
     expect(await store.forService('1001', 'other')).toBeUndefined();
-    await db.githubRepository.update({ where: { id: first.id }, data: { accessible: false } });
+    await db.orm.public.GithubRepository.where({ id: first.id }).updateFirst({ accessible: false });
     expect((await store.forService('1001', 'api'))?.accessible).toBe(false);
-    const link = await db.githubServiceLink.findUniqueOrThrow({
-      where: { projectId_service: { projectId: '1001', service: 'api' } },
-      include: { repository: true },
-    });
-    expect(link.repository.accessible).toBe(false);
-    expect(link.repository.githubId).toBe(repo.githubId);
+    const link = await db.orm.public.GithubServiceLink.where({ projectId: '1001', service: 'api' })
+      .include('repository')
+      .firstOrThrow();
+    expect(asRow(link.repository).accessible).toBe(false);
+    expect(asRow(link.repository).githubId).toBe(repo.githubId);
   });
-
   test('authorization state is Project-bound, replaceable and consumed at most once', async () => {
-    const account = await db.account.create({
-      data: {
-        email: 'github-state@example.test',
-        passwordHash: 'fixture',
-        mustChangePassword: false,
-      },
-    });
+    const account = await createAccount('github-state@example.test');
     const store = new GithubRepo(db, new AuditRepo(db));
     const state = {
       stateHash: 'a'.repeat(64),
@@ -152,50 +166,42 @@ describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
     await store.saveState(state);
     expect(await store.consumeState(state.stateHash, state.expiresAt)).toBeUndefined();
   });
-
   test('linking checks current membership and cannot silently remap a service', async () => {
-    const account = await db.account.create({
-      data: { email: 'link@example.test', passwordHash: 'fixture', mustChangePassword: false },
-    });
-    const project = await db.project.findUniqueOrThrow({ where: { projectId: '1001' } });
-    await db.membership.create({
-      data: { accountId: account.id, orgId: project.orgId, role: 'member' },
+    const account = await createAccount('link@example.test');
+    const project = await db.orm.public.Project.where({ projectId: '1001' }).firstOrThrow();
+    await db.orm.public.Membership.create({
+      accountId: account.id,
+      orgId: project.orgId,
+      role: 'member',
     });
     const store = new GithubRepo(db, new AuditRepo(db));
     const identity = new PrismaIdentityRepo(db);
     const state = {
+      ...stateFor(account.id, project.projectId, 'test-verifier-only'),
       stateHash: 'a'.repeat(64),
-      accountId: account.id,
-      projectId: project.projectId,
-      installationId: repo.installationId,
-      fullName: repo.fullName,
-      service: 'api',
-      verifier: 'test-verifier-only',
-      expiresAt: new Date('2026-11-30T09:10:00.000Z'),
     };
-    const authorize = (tx: Parameters<PrismaIdentityRepo['lockMemberProject']>[0]) =>
-      identity.lockMemberProject(tx, state.accountId, state.projectId);
+    // biome-ignore lint/suspicious/noExplicitAny: transaction type varies while repos migrate to v8
+    const authorize = (tx: any) => identity.lockMemberProject(tx, state.accountId, state.projectId);
     await store.link(state, repo, authorize);
     expect(await store.forService('1001', 'api')).toMatchObject({ githubId: repo.githubId });
     await expect(
       store.link(state, { ...repo, githubId: 'different' }, authorize),
-    ).rejects.toMatchObject({
-      status: 409,
-    });
-    await db.membership.delete({
-      where: { accountId_orgId: { accountId: account.id, orgId: project.orgId } },
-    });
+    ).rejects.toMatchObject({ status: 409 });
+    await db.orm.public.Membership.where({
+      accountId: account.id,
+      orgId: project.orgId,
+    }).deleteFirst();
     await expect(store.link(state, repo, authorize)).rejects.toMatchObject({ status: 403 });
-    expect(await db.githubRepository.count()).toBe(1);
+    expect(await countRows(db.orm.public.GithubRepository)).toBe(1);
   });
 
   test('a member links only after a one-use PKCE GitHub user authorization', async () => {
-    const account = await db.account.create({
-      data: { email: 'oauth@example.test', passwordHash: 'fixture', mustChangePassword: false },
-    });
-    const project = await db.project.findUniqueOrThrow({ where: { projectId: '1001' } });
-    await db.membership.create({
-      data: { accountId: account.id, orgId: project.orgId, role: 'member' },
+    const account = await createAccount('oauth@example.test');
+    const project = await db.orm.public.Project.where({ projectId: '1001' }).firstOrThrow();
+    await db.orm.public.Membership.create({
+      accountId: account.id,
+      orgId: project.orgId,
+      role: 'member',
     });
     const env = rootEnvSchema.parse({
       ...TEST_ROOT_ENV,
@@ -241,9 +247,9 @@ describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
     const url = new URL(started.authorizationUrl);
     const state = url.searchParams.get('state');
     if (!state) throw new Error('Missing state');
-    const saved = await db.githubAuthState.findUniqueOrThrow({
-      where: { stateHash: createHash('sha256').update(state).digest('hex') },
-    });
+    const saved = await db.orm.public.GithubAuthState.where({
+      stateHash: createHash('sha256').update(state).digest('hex'),
+    }).firstOrThrow();
     expect(url.searchParams.get('code_challenge')).toBe(
       createHash('sha256').update(saved.verifier).digest('base64url'),
     );
@@ -262,12 +268,12 @@ describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
   });
 
   test('an audit failure rolls back both repository and service link', async () => {
-    const account = await db.account.create({
-      data: { email: 'audit@example.test', passwordHash: 'fixture', mustChangePassword: false },
-    });
-    const project = await db.project.findUniqueOrThrow({ where: { projectId: '1001' } });
-    await db.membership.create({
-      data: { accountId: account.id, orgId: project.orgId, role: 'owner' },
+    const account = await createAccount('audit@example.test');
+    const project = await db.orm.public.Project.where({ projectId: '1001' }).firstOrThrow();
+    await db.orm.public.Membership.create({
+      accountId: account.id,
+      orgId: project.orgId,
+      role: 'owner',
     });
     const audit = new AuditRepo(db);
     const append = spyOn(audit, 'appendInTx').mockRejectedValueOnce(new Error('audit unavailable'));
@@ -277,23 +283,18 @@ describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
       await expect(
         store.link(
           {
+            ...stateFor(account.id, project.projectId, 'fixture'),
             stateHash: 'a'.repeat(64),
-            accountId: account.id,
-            projectId: project.projectId,
-            installationId: repo.installationId,
-            fullName: repo.fullName,
-            service: 'api',
-            verifier: 'fixture',
-            expiresAt: new Date('2026-11-30T09:10:00.000Z'),
           },
           repo,
-          (tx) => identity.lockMemberProject(tx, account.id, project.projectId),
+          // biome-ignore lint/suspicious/noExplicitAny: transaction type varies while repos migrate to v8
+          (tx: any) => identity.lockMemberProject(tx, account.id, project.projectId),
         ),
       ).rejects.toThrow('audit unavailable');
     } finally {
       append.mockRestore();
     }
-    expect(await db.githubRepository.count()).toBe(0);
-    expect(await db.githubServiceLink.count()).toBe(0);
+    expect(await countRows(db.orm.public.GithubRepository)).toBe(0);
+    expect(await countRows(db.orm.public.GithubServiceLink)).toBe(0);
   });
 });

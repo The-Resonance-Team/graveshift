@@ -1,6 +1,5 @@
-import { Prisma } from '@prisma/client';
-
-import type { PrismaService } from '../../infra/prisma.service';
+import { isUniqueViolation } from '../../prisma/errors';
+import type { Account, DaemonGrant, OAuthClient, Organization, Project } from '../../prisma/models';
 import {
   IdentityConflictError,
   type AccountRecord,
@@ -10,21 +9,15 @@ import {
   type ProjectRecord,
 } from '../identity.types';
 
-type AccountRow = Awaited<ReturnType<PrismaService['account']['findUnique']>>;
-type OrganizationRow = Awaited<ReturnType<PrismaService['organization']['findUnique']>>;
-type ProjectRow = Awaited<ReturnType<PrismaService['project']['findUnique']>>;
-type OAuthClientRow = Awaited<ReturnType<PrismaService['oAuthClient']['findUnique']>>;
-type GrantRow = Awaited<ReturnType<PrismaService['daemonGrant']['findUnique']>>;
-
 export function mapConflict(error: unknown, message: string): unknown {
   if (error instanceof IdentityConflictError) return error;
-  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+  if (isUniqueViolation(error)) {
     return new IdentityConflictError(message);
   }
   return error;
 }
 
-export function toAccount(row: NonNullable<AccountRow>): AccountRecord {
+export function toAccount(row: Account): AccountRecord {
   return {
     id: row.id,
     email: row.email,
@@ -34,11 +27,11 @@ export function toAccount(row: NonNullable<AccountRow>): AccountRecord {
   };
 }
 
-export function toOrganization(row: NonNullable<OrganizationRow>): OrganizationRecord {
+export function toOrganization(row: Organization): OrganizationRecord {
   return { id: row.id, name: row.name, slug: row.slug, createdAt: row.createdAt.toISOString() };
 }
 
-export function toProject(row: NonNullable<ProjectRow>): ProjectRecord {
+export function toProject(row: Project): ProjectRecord {
   return {
     projectId: row.projectId,
     orgId: row.orgId,
@@ -48,16 +41,20 @@ export function toProject(row: NonNullable<ProjectRow>): ProjectRecord {
   };
 }
 
-export function toOAuthClient(row: NonNullable<OAuthClientRow>): OAuthClientRecord {
+export function toOAuthClient(row: OAuthClient): OAuthClientRecord {
   return {
     clientId: row.clientId,
     secretHash: row.secretHash,
     orgId: row.orgId,
     projectId: row.projectId,
-    scopes: row.scopes,
+    scopes: (row.scopes ?? []) as string[],
   };
 }
 
-export function toGrant(row: NonNullable<GrantRow>): DaemonGrantRecord {
-  return { id: row.id, name: row.name, projectIds: row.projectIds };
+export function toGrant(row: DaemonGrant): DaemonGrantRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    projectIds: (row.projectIds ?? []) as string[],
+  };
 }

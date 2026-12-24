@@ -69,9 +69,8 @@ describe.skipIf(!dbTestEnabled)('ThrottleKeyGenerator', () => {
     );
     await generator.track(bearer(revoked.value));
     await credentials.revoke(revoked.id, principal);
-    await db.credential.update({
-      where: { id: expired.id },
-      data: { expiresAt: new Date('2020-01-01T00:00:00.000Z') },
+    await db.orm.public.Credential.where({ id: expired.id }).updateFirst({
+      expiresAt: new Date('2020-01-01T00:00:00.000Z'),
     });
     const values = [revoked.value, expired.value, 'x'.repeat(43), 'y'.repeat(43), 'short'];
     expect(await Promise.all(values.map((value) => generator.track(bearer(value))))).toEqual(

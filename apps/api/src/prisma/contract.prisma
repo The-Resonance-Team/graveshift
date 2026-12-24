@@ -1,0 +1,407 @@
+// use prisma-8
+// Contract inferred from the live database schema. Edit as needed, then run `prisma contract emit`.
+
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+namespace public {
+  model Account {
+    id                 String                       @id(map: "accounts_pkey") @onCreate(uuid())
+    email              String
+    passwordHash       String                       @map("password_hash")
+    mustChangePassword Boolean                      @default(false) @map("must_change_password")
+    createdAt          DateTime(storage: timestamp) @default(now()) @map("created_at")
+    githubAuthStates   GithubAuthState[]
+    memberships        Membership[]
+
+    @@index([email], map: "accounts_email_key", unique: true)
+    @@map("accounts")
+  }
+
+  model ActionClaim {
+    projectId   String                        @map("project_id")
+    tokenId     String                        @map("token_id")
+    actionId    String                        @map("action_id")
+    requestHash String                        @map("request_hash")
+    service     String
+    incidentId  String                        @map("incident_id")
+    state       String
+    result      Json(storage: jsonb)?
+    admittedAt  DateTime(storage: timestamp)  @default(now()) @map("admitted_at")
+    completedAt DateTime(storage: timestamp)? @map("completed_at")
+    expiresAt   DateTime(storage: timestamp)  @map("expires_at")
+
+    @@id([projectId, tokenId], map: "action_claims_pkey")
+    @@index([projectId, actionId], map: "action_claims_project_id_action_id_key", unique: true)
+    @@index([projectId, service, admittedAt], map: "action_claims_project_id_service_admitted_at_idx")
+    @@map("action_claims")
+  }
+
+  model AuditEntry {
+    projectId  String                       @map("project_id")
+    seq        Int
+    at         DateTime(storage: timestamp)
+    actor      String
+    eventType  String                       @map("type")
+    incidentId String?                      @map("incident_id")
+    payload    Json(storage: jsonb)
+    prevHash   String                       @map("prev_hash")
+    hash       String
+    eventKey   String?                      @map("event_key")
+
+    @@id([projectId, seq], map: "audit_entries_pkey")
+    @@index([projectId, eventKey], map: "audit_entries_project_id_event_key_key", unique: true)
+    @@map("audit_entries")
+  }
+
+  model Credential {
+    id                  String                        @id(map: "credentials_pkey")
+    projectId           String                        @map("project_id")
+    kind                pg.enum(CredentialKind)
+    name                String
+    prefix              String
+    hash                String
+    clientId            String                        @map("client_id")
+    scopes              String?[]?
+    service             String?
+    createdAt           DateTime(storage: timestamp)  @map("created_at")
+    expiresAt           DateTime(storage: timestamp)? @map("expires_at")
+    revokedAt           DateTime(storage: timestamp)? @map("revoked_at")
+    expirationAuditedAt DateTime(storage: timestamp)? @map("expiration_audited_at")
+
+    @@index([hash], map: "credentials_hash_idx")
+    @@index([projectId, hash], map: "credentials_project_id_hash_key", unique: true)
+    @@map("credentials")
+  }
+
+  model DaemonGrant {
+    id         String                       @id(map: "daemon_grants_pkey") @onCreate(uuid())
+    name       String
+    projectIds String?[]?                   @map("project_ids")
+    createdAt  DateTime(storage: timestamp) @default(now()) @map("created_at")
+
+    @@index([name], map: "daemon_grants_name_key", unique: true)
+    @@map("daemon_grants")
+  }
+
+  model Organization {
+    id           String                       @id(map: "organizations_pkey") @onCreate(uuid())
+    name         String
+    slug         String
+    createdAt    DateTime(storage: timestamp) @default(now()) @map("created_at")
+    memberships  Membership[]
+    oauthClients OAuthClient[]
+    projects     Project[]
+
+    @@index([slug], map: "organizations_slug_key", unique: true)
+    @@map("organizations")
+  }
+
+  model Project {
+    projectId          String                       @id(map: "projects_pkey") @map("project_id")
+    orgId              String                       @map("org_id")
+    name               String
+    slug               String
+    createdAt          DateTime(storage: timestamp) @default(now()) @map("created_at")
+    deploys            Deploy[]
+    githubAuthStates   GithubAuthState[]
+    githubIssueLinks   GithubIssueLink[]
+    githubRepositories GithubRepository[]
+    oauthClients       OAuthClient[]
+    organization       Organization                @relation(fields: [orgId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "projects_org_id_fkey")
+
+    @@index([orgId], map: "projects_org_id_idx")
+    @@index([orgId, slug], map: "projects_org_id_slug_key", unique: true)
+    @@map("projects")
+  }
+
+  model Deploy {
+    id           String                        @id(map: "deploys_pkey") @onCreate(uuid())
+    projectId    String                        @map("project_id")
+    deploymentId String                        @map("deployment_id")
+    environment  String
+    title        String
+    dateStarted  DateTime(storage: timestamp)  @map("date_started")
+    dateFinished DateTime(storage: timestamp)? @map("date_finished")
+    url          String?
+    closedAt     DateTime(storage: timestamp)? @map("closed_at")
+    createdAt    DateTime(storage: timestamp)  @default(now()) @map("created_at")
+    project      Project                      @relation(fields: [projectId], references: [projectId], onDelete: Restrict, onUpdate: Restrict, map: "deploys_project_id_fkey", index: "deploys_project_id_created_at_id_idx")
+
+    @@index([projectId, sort(createdAt, Desc), id], map: "deploys_project_id_created_at_id_idx")
+    @@index([projectId, deploymentId, environment], map: "deploys_project_id_deployment_id_environment_key", unique: true)
+    @@check(expression: sql`((url IS NULL) OR (url ~* '^https?://'::text))`, map: "deploys_url_http_check")
+    @@map("deploys")
+  }
+
+  model WorkItem {
+    id               String                    @id(map: "work_items_pkey")
+    projectId        String                    @map("project_id")
+    title            String
+    description      String
+    successCriteria  String?[]?                @map("success_criteria")
+    subtasks         Json(storage: jsonb)
+    status           pg.enum(WorkItemStatus)
+    priority         pg.enum(WorkItemPriority)
+    assignee         String
+    reporter         String
+    startDate        Date?                     @map("start_date")
+    dueDate          Date?                     @map("due_date")
+    sprint           String?
+    parent           String?
+    labels           String?[]?
+    team             String
+    watchers         String?[]?
+    severity         pg.enum(WorkItemSeverity)
+    service          String
+    diagnosisRef     String                    @map("diagnosis_ref")
+    fixPriority      Int                       @map("fix_priority")
+    draftPr          Json(storage: jsonb)?     @map("draft_pr")
+    version          Int                       @default(0)
+    activeAttemptId  String?                   @map("active_attempt_id")
+    diagnosis        Json(storage: jsonb)?
+    fixAttempts      FixAttempt[]
+    githubIssueLinks GithubIssueLink?
+    workCommands     WorkCommand[]
+
+    @@index([projectId, id], map: "work_items_project_id_id_key", unique: true)
+    @@index([projectId], map: "work_items_project_id_idx")
+    @@map("work_items")
+  }
+
+  model FixAttempt {
+    id              String                        @id(map: "fix_attempts_pkey")
+    projectId       String                        @map("project_id")
+    commandId       String                        @map("command_id")
+    workItemId      String                        @map("work_item_id")
+    agent           String
+    workerId        String?                       @map("worker_id")
+    leaseUntil      DateTime(storage: timestamp)? @map("lease_until")
+    trigger         pg.enum(FixAttemptTrigger)
+    state           pg.enum(FixAttemptState)
+    routingProgress Json(storage: jsonb)?         @map("routing_progress")
+    params          Json(storage: jsonb)
+    questionId      String?                       @map("question_id")
+    result          Json(storage: jsonb)?
+    publication     Json(storage: jsonb)?
+    baseSha         String?                       @map("base_sha")
+    version         Int                           @default(0)
+    createdAt       DateTime(storage: timestamp)  @default(now()) @map("created_at")
+    updatedAt       DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    workItem        WorkItem                     @relation(fields: [projectId, workItemId], references: [projectId, id], onDelete: Restrict, onUpdate: Cascade, map: "fix_attempts_project_id_work_item_id_fkey")
+
+    @@index([projectId, commandId], map: "fix_attempts_project_id_command_id_key", unique: true)
+    @@index([projectId, workItemId], map: "fix_attempts_project_id_work_item_id_idx")
+    @@map("fix_attempts")
+  }
+
+  model GithubAuthState {
+    stateHash      String                       @id(map: "github_auth_states_pkey") @map("state_hash")
+    accountId      String                       @map("account_id")
+    projectId      String                       @map("project_id")
+    installationId String                       @map("installation_id")
+    fullName       String                       @map("full_name")
+    service        String
+    verifier       String
+    expiresAt      DateTime(storage: timestamp) @map("expires_at")
+    account        Account                     @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "github_auth_states_account_id_fkey", index: "github_auth_states_account_id_project_id_key")
+    project        Project                     @relation(fields: [projectId], references: [projectId], onDelete: Cascade, onUpdate: Cascade, map: "github_auth_states_project_id_fkey")
+
+    @@index([accountId, projectId], map: "github_auth_states_account_id_project_id_key", unique: true)
+    @@index([expiresAt], map: "github_auth_states_expires_at_idx")
+    @@index([projectId], map: "github_auth_states_project_id_idx")
+    @@map("github_auth_states")
+  }
+
+  model GithubRepository {
+    id                 String                       @id(map: "github_repositories_pkey") @onCreate(uuid())
+    projectId          String                       @map("project_id")
+    githubId           String                       @map("github_id")
+    installationId     String                       @map("installation_id")
+    fullName           String                       @map("full_name")
+    private            Boolean
+    accessible         Boolean                      @default(false)
+    autoIssues         Boolean                      @default(false) @map("auto_issues")
+    publicConfirmed    Boolean                      @default(false) @map("public_confirmed")
+    createdAt          DateTime(storage: timestamp) @default(now()) @map("created_at")
+    updatedAt          DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    githubIssueLinks   GithubIssueLink[]
+    githubServiceLinks GithubServiceLink[]
+    project            Project                     @relation(fields: [projectId], references: [projectId], onDelete: Cascade, onUpdate: Cascade, map: "github_repositories_project_id_fkey", index: "github_repositories_project_id_github_id_key")
+
+    @@index([installationId, githubId], map: "github_repositories_installation_id_github_id_idx")
+    @@index([projectId, githubId], map: "github_repositories_project_id_github_id_key", unique: true)
+    @@index([projectId, id], map: "github_repositories_project_id_id_key", unique: true)
+    @@check(expression: sql`((NOT auto_issues) OR private OR public_confirmed)`, map: "github_auto_issues_public_confirmed")
+    @@map("github_repositories")
+  }
+
+  model GithubIssueLink {
+    id                  String                        @id(map: "github_issue_links_pkey") @onCreate(uuid())
+    projectId           String                        @map("project_id")
+    workItemId          String                        @map("work_item_id")
+    repositoryId        String                        @map("repository_id")
+    incidentId          String                        @map("incident_id")
+    marker              String
+    issueTitle          String                        @map("issue_title")
+    issueBody           String                        @map("issue_body")
+    issueNumber         Int?                          @map("issue_number")
+    issueUrl            String?                       @map("issue_url")
+    state               String                        @default("pending")
+    desiredState        String?                       @map("desired_state")
+    creationLeaseUntil  DateTime(storage: timestamp)? @map("creation_lease_until")
+    creationAttempts    Int                           @default(0) @map("creation_attempts")
+    prNumber            Int?                          @map("pr_number")
+    prUrl               String?                       @map("pr_url")
+    prCommentedAt       DateTime(storage: timestamp)? @map("pr_commented_at")
+    prCommentLeaseUntil DateTime(storage: timestamp)? @map("pr_comment_lease_until")
+    prMergedAt          DateTime(storage: timestamp)? @map("pr_merged_at")
+    createdAt           DateTime(storage: timestamp)  @default(now()) @map("created_at")
+    updatedAt           DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    project             Project                      @relation(fields: [projectId], references: [projectId], onDelete: Cascade, onUpdate: Cascade, map: "github_issue_links_project_id_fkey", index: "github_issue_links_project_id_work_item_id_key")
+    repository          GithubRepository            @relation(fields: [projectId, repositoryId], references: [projectId, id], onDelete: Cascade, onUpdate: Cascade, map: "github_issue_links_project_id_repository_id_fkey", index: false)
+    workItem            WorkItem                     @relation(fields: [projectId, workItemId], references: [projectId, id], onDelete: Cascade, onUpdate: Cascade, map: "github_issue_links_project_id_work_item_id_fkey")
+
+    @@index([desiredState, creationLeaseUntil], map: "github_issue_links_desired_state_creation_lease_until_idx")
+    @@index([marker], map: "github_issue_links_marker_key", unique: true)
+    @@index([prCommentedAt, prCommentLeaseUntil], map: "github_issue_links_pr_commented_at_pr_comment_lease_until_idx")
+    @@index([projectId, workItemId], map: "github_issue_links_project_id_work_item_id_key", unique: true)
+    @@index([repositoryId, issueNumber], map: "github_issue_links_repository_id_issue_number_idx")
+    @@index([repositoryId, issueNumber], map: "github_issue_links_repository_id_issue_number_key", unique: true)
+    @@index([state, creationLeaseUntil], map: "github_issue_links_state_creation_lease_until_idx")
+    @@map("github_issue_links")
+  }
+
+  model GithubServiceLink {
+    projectId          String             @map("project_id")
+    service            String
+    repositoryId       String             @map("repository_id")
+    repository         GithubRepository @relation(fields: [projectId, repositoryId], references: [projectId, id], onDelete: Cascade, onUpdate: Cascade, map: "github_service_links_project_id_repository_id_fkey")
+
+    @@id([projectId, service], map: "github_service_links_pkey")
+    @@index([projectId, repositoryId], map: "github_service_links_project_id_repository_id_idx")
+    @@map("github_service_links")
+  }
+
+  model GithubWebhookDelivery {
+    deliveryId  String                       @id(map: "github_webhook_deliveries_pkey") @map("delivery_id")
+    event       String
+    action      String?
+    payloadHash String                       @map("payload_hash")
+    receivedAt  DateTime(storage: timestamp) @default(now()) @map("received_at")
+
+    @@map("github_webhook_deliveries")
+  }
+
+  model Haunting {
+    projectId             String                       @map("project_id")
+    id                    String
+    service               String
+    state                 String
+    incident              Json(storage: jsonb)
+    diagnosis             Json(storage: jsonb)?
+    detections            Json(storage: jsonb)
+    pr                    Json(storage: jsonb)?
+    timeline              Json(storage: jsonb)
+    openedAt              DateTime(storage: timestamp) @map("opened_at")
+    updatedAt             DateTime(storage: timestamp) @map("updated_at")
+    deploymentId          String?                      @map("deployment_id")
+    deploymentEnvironment String?                      @map("deployment_environment")
+
+    @@id([projectId, id], map: "hauntings_pkey")
+    @@index([projectId, service], map: "hauntings_project_id_service_idx")
+    @@map("hauntings")
+  }
+
+  model Membership {
+    accountId String                  @map("account_id")
+    orgId     String                  @map("org_id")
+    role      pg.enum(MembershipRole)
+    account   Account                @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "memberships_account_id_fkey", index: "memberships_pkey")
+    organization Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "memberships_org_id_fkey")
+
+    @@id([accountId, orgId], map: "memberships_pkey")
+    @@index([orgId], map: "memberships_org_id_idx")
+    @@map("memberships")
+  }
+
+  model OAuthClient {
+    clientId   String                       @id(map: "oauth_clients_pkey") @map("client_id")
+    secretHash String                       @map("secret_hash")
+    orgId      String                       @map("org_id")
+    projectId  String                       @map("project_id")
+    scopes     String?[]?
+    createdAt  DateTime(storage: timestamp) @default(now()) @map("created_at")
+    organization  Organization                @relation(fields: [orgId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "oauth_clients_org_id_fkey")
+    project    Project                     @relation(fields: [projectId], references: [projectId], onDelete: Cascade, onUpdate: Cascade, map: "oauth_clients_project_id_fkey", index: false)
+
+    @@index([orgId], map: "oauth_clients_org_id_idx")
+    @@map("oauth_clients")
+  }
+
+  model WorkCommand {
+    projectId   String                       @map("project_id")
+    commandId   String                       @map("command_id")
+    workItemId  String                       @map("work_item_id")
+    actor       String
+    kind        String
+    requestHash String                       @map("request_hash")
+    workVersion Int?                         @map("work_version")
+    attemptId   String?                      @map("attempt_id")
+    result      Json(storage: jsonb)?
+    createdAt   DateTime(storage: timestamp) @default(now()) @map("created_at")
+    workItem    WorkItem                    @relation(fields: [projectId, workItemId], references: [projectId, id], onDelete: Restrict, onUpdate: Cascade, map: "work_commands_project_id_work_item_id_fkey")
+
+    @@id([projectId, commandId], map: "work_commands_pkey")
+    @@index([projectId, workItemId], map: "work_commands_project_id_work_item_id_idx")
+    @@map("work_commands")
+  }
+
+  native_enum CredentialKind {
+    mcp = "mcp"
+    plugin = "plugin"
+  }
+
+  native_enum FixAttemptState {
+    claimed = "claimed"
+    awaiting_answer = "awaiting_answer"
+    running = "running"
+    publishing = "publishing"
+    completed = "completed"
+    failed = "failed"
+    needs_human = "needs_human"
+    uncertain = "uncertain"
+  }
+
+  native_enum FixAttemptTrigger {
+    auto_fix = "auto_fix"
+    fix_now = "fix_now"
+  }
+
+  native_enum MembershipRole {
+    owner = "owner"
+    member = "member"
+  }
+
+  native_enum WorkItemPriority {
+    low = "low"
+    medium = "medium"
+    high = "high"
+    critical = "critical"
+  }
+
+  native_enum WorkItemSeverity {
+    info = "info"
+    warning = "warning"
+    critical = "critical"
+  }
+
+  native_enum WorkItemStatus {
+    todo = "todo"
+    in_progress = "in_progress"
+    in_review = "in_review"
+    done = "done"
+  }
+}

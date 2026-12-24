@@ -31,9 +31,9 @@ function setup() {
 }
 
 const stored = (db: AuthFixture['db']) =>
-  db.credential.findFirstOrThrow({ where: { clientId: 'client-1', projectId: '12345' } });
+  db.orm.public.Credential.where({ clientId: 'client-1', projectId: '12345' }).firstOrThrow();
 const events = (db: AuthFixture['db'], type: string) =>
-  db.auditEntry.findMany({ where: { projectId: '12345', type } });
+  db.orm.public.AuditEntry.where({ projectId: '12345', eventType: type }).all();
 
 describe.skipIf(!dbTestEnabled)('CredentialService', () => {
   fixture = setupAuthDatabase();
@@ -71,9 +71,8 @@ describe.skipIf(!dbTestEnabled)('CredentialService', () => {
     await expect(service.verify(issued.value)).rejects.toThrow();
 
     const second = await service.issue(dto({ name: 'old' }), principal);
-    await db.credential.update({
-      where: { id: second.id },
-      data: { expiresAt: new Date('2020-01-01T00:00:00.000Z') },
+    await db.orm.public.Credential.where({ id: second.id }).updateFirst({
+      expiresAt: new Date('2020-01-01T00:00:00.000Z'),
     });
     await expect(service.verify(second.value)).rejects.toThrow();
     expect(await events(db, 'credential.expired')).toHaveLength(1);
@@ -169,7 +168,7 @@ describe.skipIf(!dbTestEnabled)('CredentialService', () => {
     expect(list).toHaveLength(1);
     expect(list[0]).not.toHaveProperty('value');
     expect(list[0]).not.toHaveProperty('hash');
-    expect((await events(db, 'credential.created')).map((event) => event.type)).toContain(
+    expect((await events(db, 'credential.created')).map((event) => event.eventType)).toContain(
       'credential.created',
     );
     expect(
@@ -179,7 +178,7 @@ describe.skipIf(!dbTestEnabled)('CredentialService', () => {
       service.revoke(issued.id, { ...principal, clientId: 'client-2' }),
     ).rejects.toThrow();
     await service.revoke(issued.id, principal);
-    expect((await events(db, 'credential.revoked')).map((event) => event.type)).toContain(
+    expect((await events(db, 'credential.revoked')).map((event) => event.eventType)).toContain(
       'credential.revoked',
     );
   });

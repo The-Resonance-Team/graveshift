@@ -14,10 +14,15 @@ export function normalizeDraft(input: unknown) {
 }
 
 export function toAuditEntry(row: AuditRow) {
-  const { incidentId, ...entry } = row;
+  const { incidentId } = row;
   return AuditEntrySchema.parse({
-    ...entry,
+    type: row.eventType,
+    seq: row.seq,
     at: row.at.toISOString(),
+    actor: row.actor,
+    payload: row.payload,
+    prevHash: row.prevHash,
+    hash: row.hash,
     ...(incidentId === null ? {} : { incidentId }),
   });
 }

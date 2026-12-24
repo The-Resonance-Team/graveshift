@@ -117,7 +117,7 @@ This API runs directly on Bun without the Swagger compiler plugin. Request DTOs 
 
 ## Prisma migrations
 
-CI compares the SQL generated from `apps/api/prisma/schema.prisma` with the committed migration SQL using `bun run migrate:drift:check`. This is a DB-free alternative to the ticket's literal `prisma migrate diff --from-migrations ... --to-schema ... --exit-code` command. It works only while migrations are additive. When a second or destructive migration lands, move to a shadow-database drift check and ask the coordinator to approve a CI Postgres service or an external test database. The local shadow-database command is `bun run migrate:drift:local`; it needs `DATABASE_URL`, `SHADOW_DATABASE_URL` and Docker Postgres.
+The app uses the native Prisma 8 contract (`apps/api/src/prisma/contract.prisma` with emitted `contract.json` / `contract.d.ts`) and the Prisma 8 migration graph under `apps/api/migrations`. CI runs `prisma contract emit` plus `git diff --exit-code` on the emitted artifacts, `prisma migration graph --ascii`, and `bun run migrate:drift:check`, which re-emits the contract and compares the artifacts and the `db` ref hash without a database. Against a local Docker Postgres, `bun run db:verify` (`prisma db verify`) checks the database signature and live schema. PL/pgSQL triggers retained from the v7 migrations live in `apps/api/migrations/unmanaged-enforcement.sql` and are applied to throwaway test databases after `prisma db migrate`.
 
 ## Configuration
 
@@ -281,7 +281,7 @@ The root `graveshift.config.yaml` holds the `agents.system` list with three name
 
 Audit append owns canonical payload encoding, project-scoped sequence assignment, previous hash and SHA-256. PostgreSQL triggers reject UPDATE and DELETE. A stable producer key makes exact append retries idempotent; changed facts under that key conflict. The private acknowledgement follows commit. A database transaction does not include GitHub or runtime effects.
 
-The foundation PR merged during this effort. Its initial migration remains byte-for-byte unchanged. Later migrations are additive and their files stay unchanged. The database-free drift check (`bun run migrate:drift:check`) compares generated schema SQL with every committed migration and verifies that the hand-written audit and deployment enforcement blocks sit on their intended tables. Local Docker database tests replay all migrations. A destructive migration needs a shadow-database drift check before it can land; see the drift section above.
+The native Prisma 8 baseline migration adopts the schema established by the v7 migrations without DDL on existing databases; the `db` ref records its contract hash. The database-free drift check (`bun run migrate:drift:check`) verifies the emitted contract artifacts and the migration ref match, and `db verify` checks the live schema and signature. Local Docker database tests apply the migration graph and reapply the unmanaged trigger enforcement.
 
 ## MCP
 
@@ -300,7 +300,7 @@ Recorded reads return understood Diagnosis, Detection and timeline facts. Autops
 - At most one validation retry. The validation reason is redacted before the model sees it again.
 - Evidence validation and a deterministic rules-only fallback. This fallback runs when the output is invalid, the provider is unavailable or the budget is used up.
 
-Run `bun run verify`, `bun run generate:check`, `bun run migrate:drift:check` and `bun run test:database`. The database command creates an isolated Docker Postgres with no shared volumes, applies migrations, runs the local suite and removes the container. One fixture model registry drives reset and count checks. CI remains database-free.
+Run `bun run verify`, `bun run generate:check`, `bun run migrate:drift:check`, `bun run db:verify` (with `DATABASE_URL`) and `bun run test:database`. The database command creates an isolated Docker Postgres with no shared volumes, applies the Prisma 8 migration graph and trigger enforcement, runs the local suite and removes the container. One fixture model registry drives reset and count checks. CI's db job is database-free.
 
 Model/provider, GitHub, NATS, Docker and Kubernetes tests use controlled adapters. The sandbox has real local process tests. Linux verification requires bubblewrap; failure to establish isolation blocks publication.
 

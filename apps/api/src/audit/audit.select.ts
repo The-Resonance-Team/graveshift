@@ -1,14 +1,14 @@
-import type { Prisma } from '@prisma/client';
+import type { Models } from '../prisma/contract.d.js';
 
-export const AUDIT_SELECT = {
-  seq: true,
-  at: true,
-  actor: true,
-  type: true,
-  incidentId: true,
-  payload: true,
-  prevHash: true,
-  hash: true,
-} satisfies Prisma.AuditEntrySelect;
+export const AUDIT_SELECT = [
+  'seq',
+  'at',
+  'actor',
+  'eventType',
+  'incidentId',
+  'payload',
+  'prevHash',
+  'hash',
+] as const satisfies readonly (keyof Models.public_AuditEntry)[];
 
-export type AuditRow = Prisma.AuditEntryGetPayload<{ select: typeof AUDIT_SELECT }>;
+export type AuditRow = Pick<Models.public_AuditEntry, (typeof AUDIT_SELECT)[number]>;

@@ -45,9 +45,9 @@ describe.skipIf(!dbTestEnabled)('Postgres API and daemon composition over privat
     expect(response.status).toBe(200);
     const result = FixResultSchema.parse(response.body);
     expect(result).toMatchObject({ ok: true, pr: { number: 8, headSha: 'head-sha' } });
-    const attempt = await db.fixAttempt.findUniqueOrThrow({
-      where: { id: result.attemptId ?? '' },
-    });
+    const attempt = await db.orm.public.FixAttempt.where({
+      id: result.attemptId ?? '',
+    }).firstOrThrow();
     expect(attempt).toMatchObject({
       state: 'completed',
       agent: 'Assigned Agent',
@@ -61,7 +61,9 @@ describe.skipIf(!dbTestEnabled)('Postgres API and daemon composition over privat
       expect.objectContaining({ base: TEST_BASE_SHA }),
     );
     expect(platform.recording.writes).toContainEqual(expect.objectContaining({ draft: true }));
-    const modelAudit = await db.auditEntry.findFirstOrThrow({ where: { type: 'model.call' } });
+    const modelAudit = await db.orm.public.AuditEntry.where({
+      eventType: 'model.call',
+    }).firstOrThrow();
     expect(modelAudit).toMatchObject({
       incidentId: 'incident-1',
       payload: { task: 'generate_patch', service: 'checkout', status: 'ok' },
@@ -122,8 +124,14 @@ describe.skipIf(!dbTestEnabled)('Postgres API and daemon composition over privat
       attemptId: asked.attemptId,
       pr: { number: 8 },
     });
-    expect(await db.fixAttempt.count()).toBe(1);
-    expect(await db.auditEntry.count({ where: { type: 'model.call' } })).toBe(2);
+    expect(await db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
+    expect(
+      await db.orm.public.AuditEntry.where({ eventType: 'model.call' }).aggregate((a) => ({
+        total: a.count(),
+      })),
+    ).toEqual({ total: 2 });
     const duplicate = await publicCommand(platform.app, 'work-1', 'answer', 'answer-1', body);
     expect(duplicate.body).toEqual(resumed.body);
     expect(platform.models).toHaveLength(1);
@@ -149,8 +157,12 @@ describe.skipIf(!dbTestEnabled)('Postgres API and daemon composition over privat
       });
       expect(platform.models).toHaveLength(1);
       expect(platform.recording.writes).toEqual([]);
-      expect(await db.fixAttempt.findFirst()).toMatchObject({ state: 'failed' });
-      expect(await db.auditEntry.count({ where: { type: 'model.call' } })).toBe(0);
+      expect(await db.orm.public.FixAttempt.first()).toMatchObject({ state: 'failed' });
+      expect(
+        await db.orm.public.AuditEntry.where({ eventType: 'model.call' }).aggregate((a) => ({
+          total: a.count(),
+        })),
+      ).toEqual({ total: 0 });
       expect(await platform.audit.verifyChain(caller.projectId)).toMatchObject({ ok: true });
     } finally {
       auditFailure.mockRestore();
@@ -158,27 +170,27 @@ describe.skipIf(!dbTestEnabled)('Postgres API and daemon composition over privat
   });
 
   test('NATS delivery creates and activates the assigned automatic Agent before acknowledgement', async () => {
-    const org = await db.organization.create({ data: { name: 'Platform', slug: 'platform' } });
-    await db.project.create({
-      data: {
-        projectId: caller.projectId,
-        orgId: org.id,
-        name: 'Platform',
-        slug: 'platform',
-      },
+    const org = await db.orm.public.Organization.create({ name: 'Platform', slug: 'platform' });
+    await db.orm.public.Project.create({
+      projectId: caller.projectId,
+      orgId: org.id,
+      name: 'Platform',
+      slug: 'platform',
     });
-    await db.deploy.create({
-      data: {
-        projectId: caller.projectId,
-        environment: 'production',
-        deploymentId: TEST_BASE_SHA,
-        title: 'platform-deploy',
-        dateStarted: new Date('2026-11-21T10:00:00.000Z'),
-      },
+    await db.orm.public.Deploy.create({
+      projectId: caller.projectId,
+      environment: 'production',
+      deploymentId: TEST_BASE_SHA,
+      title: 'platform-deploy',
+      dateStarted: new Date('2026-11-21T10:00:00.000Z'),
     });
     // Regression: the Deployment pair starts open and only the haunting flow may close it.
-    expect(await db.deploy.findFirstOrThrow()).toMatchObject({ closedAt: null });
-    expect(await db.auditEntry.count({ where: { type: 'deployment.closed' } })).toBe(0);
+    expect(await db.orm.public.Deploy.firstOrThrow()).toMatchObject({ closedAt: null });
+    expect(
+      await db.orm.public.AuditEntry.where({ eventType: 'deployment.closed' }).aggregate((a) => ({
+        total: a.count(),
+      })),
+    ).toEqual({ total: 0 });
     const observe = await platform.observe();
     const acknowledgements: string[] = [];
     const delivery = {
@@ -188,7 +200,7 @@ describe.skipIf(!dbTestEnabled)('Postgres API and daemon composition over privat
       working: () => {},
       nak: () => acknowledgements.push('nak'),
       ackAck: async () => {
-        expect(await db.fixAttempt.findFirst()).toMatchObject({
+        expect(await db.orm.public.FixAttempt.first()).toMatchObject({
           state: 'completed',
           trigger: 'auto_fix',
         });
@@ -198,18 +210,32 @@ describe.skipIf(!dbTestEnabled)('Postgres API and daemon composition over privat
     };
     await processQueued(delivery, observe, { grantedProjectIds: [caller.projectId] });
     expect(acknowledgements).toEqual(['ack']);
-    expect(await db.workItem.count()).toBe(1);
-    expect(await db.fixAttempt.count()).toBe(1);
-    expect(await db.auditEntry.count({ where: { type: 'model.call' } })).toBe(2);
-    expect(await db.auditEntry.count({ where: { type: 'deployment.closed' } })).toBe(1);
-    expect(await db.deploy.findFirstOrThrow()).toMatchObject({
+    expect(await db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
+    expect(await db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
+    expect(
+      await db.orm.public.AuditEntry.where({ eventType: 'model.call' }).aggregate((a) => ({
+        total: a.count(),
+      })),
+    ).toEqual({ total: 2 });
+    expect(
+      await db.orm.public.AuditEntry.where({ eventType: 'deployment.closed' }).aggregate((a) => ({
+        total: a.count(),
+      })),
+    ).toEqual({ total: 1 });
+    expect(await db.orm.public.Deploy.firstOrThrow()).toMatchObject({
       deploymentId: TEST_BASE_SHA,
       closedAt: expect.any(Date),
     });
     const restarted = await platform.observe();
     await processQueued(delivery, restarted, { grantedProjectIds: [caller.projectId] });
     expect(acknowledgements).toEqual(['ack', 'ack']);
-    expect(await db.fixAttempt.count()).toBe(1);
+    expect(await db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
     expect(platform.models).toHaveLength(2);
   });
 
@@ -235,7 +261,9 @@ describe.skipIf(!dbTestEnabled)('Postgres API and daemon composition over privat
       (await platform.work.read({ projectId: caller.projectId, id: created.item.id })).item
         .assignee,
     ).toBe('needs_human');
-    expect(await db.fixAttempt.count()).toBe(0);
+    expect(await db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 0,
+    });
     expect(platform.models).toEqual([]);
     expect(platform.recording.writes).toEqual([]);
   });

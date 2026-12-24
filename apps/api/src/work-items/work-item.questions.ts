@@ -8,7 +8,7 @@ import {
   type SaveQuestion,
   type WorkCaller,
 } from '@graveshift/work';
-import { Prisma } from '@prisma/client';
+import type { TransactionClient } from '../prisma/types';
 
 import type { AuditSink } from '../audit/audit.sink';
 import { newLease, requireLiveLease } from './work-item.lease';
@@ -26,7 +26,7 @@ import {
 } from './work-item.state';
 
 export async function saveQuestion(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   audit: AuditSink,
   agents: WorkAgents,
   caller: WorkCaller,
@@ -85,14 +85,14 @@ export async function saveQuestion(
     attempt,
     {
       state: 'awaiting_answer',
-      routingProgress: progress,
-      params: progress.params,
+      routingProgress: progress as never,
+      params: progress.params as never,
       questionId,
-      result,
+      result: result as never,
       workerId: null,
       leaseUntil: null,
     },
-    { leaseUntil: { gt: now } },
+    (m) => m.leaseUntil.gt(now),
   );
   await recordResult(tx, caller, id, result);
   await audit.appendInTx(
@@ -108,7 +108,7 @@ export async function saveQuestion(
 }
 
 export async function applyAnswer(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   audit: AuditSink,
   agents: WorkAgents,
   caller: WorkCaller,
@@ -176,7 +176,7 @@ export async function applyAnswer(
   await fenceAttempt(tx, caller, attempt, {
     state: complete ? 'running' : 'needs_human',
     params,
-    result: complete ? Prisma.DbNull : result,
+    result: complete ? null : (result as never),
     ...(complete ? await newLease(tx, caller) : { workerId: null, leaseUntil: null }),
   });
   await createReceipt(tx, caller, id, request, snapshot.version + 1, attempt.id);

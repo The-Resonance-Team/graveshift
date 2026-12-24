@@ -18,12 +18,12 @@ describe.skipIf(!dbTestEnabled)('created Work item activation', () => {
     const activate = workActivation(flow.commands(), caller.projectId);
     await activate(item(), 'incident-1');
     await activate(item(), 'incident-1');
-    expect(await flow.db.workItem.findFirstOrThrow()).toMatchObject({
+    expect(await flow.db.orm.public.WorkItem.firstOrThrow()).toMatchObject({
       draftPr: { number: 8 },
     });
     expect(flow.calls.filter((call) => call === 'claim')).toHaveLength(1);
     expect(flow.platform.models).toHaveLength(1);
-    const activation = await flow.db.workCommand.findFirstOrThrow();
+    const activation = await flow.db.orm.public.WorkCommand.firstOrThrow();
     expect(activation).toMatchObject({ projectId: caller.projectId, actor: 'wraith' });
     expect(activation.commandId.length).toBeLessThanOrEqual(100);
   });
@@ -33,7 +33,7 @@ describe.skipIf(!dbTestEnabled)('created Work item activation', () => {
     async (assignee) => {
       flow = await setupFlow({ seed: assignee });
       await workActivation(flow.commands(), caller.projectId)(item({ assignee }), 'incident-1');
-      expect(await flow.db.workItem.findFirstOrThrow()).toMatchObject({ assignee });
+      expect(await flow.db.orm.public.WorkItem.firstOrThrow()).toMatchObject({ assignee });
       expect(flow.calls).toContain('saveTriage');
       expect(flow.platform.models).toEqual([]);
       expect(flow.platform.recording.writes).toEqual([]);
@@ -45,7 +45,9 @@ describe.skipIf(!dbTestEnabled)('created Work item activation', () => {
     const created = item();
     await flow.commands().triage(caller, 'work-1', { assignee: 'needs_human' });
     await workActivation(flow.commands(), caller.projectId)(created, 'incident-1');
-    expect(await flow.db.workItem.findFirstOrThrow()).toMatchObject({ assignee: 'needs_human' });
+    expect(await flow.db.orm.public.WorkItem.firstOrThrow()).toMatchObject({
+      assignee: 'needs_human',
+    });
     expect(flow.calls.filter((call) => call === 'claim')).toEqual([]);
     expect(flow.platform.models).toEqual([]);
   });
@@ -54,15 +56,19 @@ describe.skipIf(!dbTestEnabled)('created Work item activation', () => {
     flow = await automatic();
     const save = flow.options.runtime.saveTriage.bind(flow.options.runtime);
     flow.options.runtime.saveTriage = async (...args) => {
-      await flow.db.workItem.update({
-        where: { id: 'work-1' },
-        data: { assignee: 'needs_human', version: { increment: 1 } },
-      });
+      await flow.db.orm.public.WorkItem.where({ id: 'work-1' }).updateFirst((m, { fns }) => ({
+        assignee: 'needs_human',
+        version: fns.raw`${m.version} + 1`.returns('pg/int4@1'),
+      }));
       return save(...args);
     };
     await workActivation(flow.commands(), caller.projectId)(item(), 'incident-1');
-    expect(await flow.db.workItem.findFirstOrThrow()).toMatchObject({ assignee: 'needs_human' });
-    expect(await flow.db.workCommand.count()).toBe(0);
+    expect(await flow.db.orm.public.WorkItem.firstOrThrow()).toMatchObject({
+      assignee: 'needs_human',
+    });
+    expect(await flow.db.orm.public.WorkCommand.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 0,
+    });
     expect(flow.platform.models).toEqual([]);
   });
 
@@ -81,7 +87,9 @@ describe.skipIf(!dbTestEnabled)('created Work item activation', () => {
     const activate = workActivation(flow.commands(), caller.projectId);
     await expect(activate(item(), 'incident-1')).rejects.toThrow('response was lost');
     await activate(item(), 'incident-1');
-    expect(await flow.db.workItem.findFirstOrThrow()).toMatchObject({ draftPr: { number: 8 } });
+    expect(await flow.db.orm.public.WorkItem.firstOrThrow()).toMatchObject({
+      draftPr: { number: 8 },
+    });
     expect(flow.calls).toContain('replay');
     expect(flow.calls.filter((call) => call === 'claim')).toHaveLength(1);
   });
@@ -103,7 +111,9 @@ describe.skipIf(!dbTestEnabled)('created Work item activation', () => {
     ).rejects.toThrow();
     await flow.commands().triage(caller, 'work-1', { assignee: 'needs_human' });
     await workActivation(flow.commands(), caller.projectId)(item(), 'incident-1');
-    expect(await flow.db.workItem.findFirstOrThrow()).toMatchObject({ assignee: 'needs_human' });
+    expect(await flow.db.orm.public.WorkItem.firstOrThrow()).toMatchObject({
+      assignee: 'needs_human',
+    });
     expect(flow.platform.models).toEqual([]);
   });
 

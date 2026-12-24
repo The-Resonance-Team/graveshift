@@ -1,8 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { CredentialKind, type Credential, Prisma } from '@prisma/client';
+import { or } from '@prisma/orm-postgres/orm-client';
 
 import { AUDIT_SINK, type AuditSink } from '../../audit/audit.sink';
 import { PrismaService } from '../../infra/prisma.service';
+import { isUniqueViolation } from '../../prisma/errors';
+import type { Credential as CredentialRow } from '../../prisma/models';
+import { advisoryLock } from '../../prisma/raw';
+import type { TransactionClient } from '../../prisma/types';
 import type { CredentialRecord, Principal } from '../auth.types';
 
 export const MAX_ACTIVE_CREDENTIALS = 10;
@@ -30,7 +34,7 @@ export abstract class CredentialRepo {
   abstract recordExpiry(id: string, at: string): Promise<void>;
 }
 
-function toRecord(row: Credential): CredentialRecord {
+function toRecord(row: CredentialRow): CredentialRecord {
   return {
     id: row.id,
     kind: row.kind,
@@ -39,7 +43,8 @@ function toRecord(row: Credential): CredentialRecord {
     hash: row.hash,
     clientId: row.clientId,
     projectId: row.projectId,
-    scopes: row.scopes,
+    // CHECK enforces non-null elements in this scalar list column.
+    scopes: (row.scopes ?? []) as string[],
     service: row.service,
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt?.toISOString() ?? null,
@@ -48,10 +53,9 @@ function toRecord(row: Credential): CredentialRecord {
   };
 }
 
-function credentialData(record: CredentialRecord): Prisma.CredentialUncheckedCreateInput {
+function credentialData(record: CredentialRecord) {
   return {
     ...record,
-    kind: record.kind as CredentialKind,
     createdAt: new Date(record.createdAt),
     expiresAt: record.expiresAt === null ? null : new Date(record.expiresAt),
     revokedAt: record.revokedAt === null ? null : new Date(record.revokedAt),
@@ -61,12 +65,12 @@ function credentialData(record: CredentialRecord): Prisma.CredentialUncheckedCre
 }
 
 async function lockCredentialWrites(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   projectId: string,
   clientId: string,
 ): Promise<void> {
   const key = `credential:${projectId}:${clientId}`;
-  await tx.$queryRaw(Prisma.sql`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+  await advisoryLock(tx, key);
 }
 
 @Injectable()
@@ -79,15 +83,17 @@ export class PrismaCredentialRepo extends CredentialRepo {
   }
 
   async list(principal: Principal): Promise<CredentialRecord[]> {
-    const rows = await this.prisma.credential.findMany({
-      where: { clientId: principal.clientId, projectId: principal.projectId },
-      orderBy: { createdAt: 'desc' },
-    });
+    const rows = await this.prisma.orm.public.Credential.where({
+      clientId: principal.clientId,
+      projectId: principal.projectId,
+    })
+      .orderBy((m) => m.createdAt.desc())
+      .all();
     return rows.map(toRecord);
   }
 
   async findByHash(hash: string): Promise<CredentialRecord | undefined> {
-    const row = await this.prisma.credential.findFirst({ where: { hash } });
+    const row = await this.prisma.orm.public.Credential.where({ hash }).first();
     return row === null ? undefined : toRecord(row);
   }
 
@@ -95,22 +101,19 @@ export class PrismaCredentialRepo extends CredentialRepo {
     await this.audit.transaction(async (tx) => {
       await lockCredentialWrites(tx, record.projectId, record.clientId);
       const now = new Date(record.createdAt);
-      const active = await tx.credential.count({
-        where: {
-          clientId: record.clientId,
-          projectId: record.projectId,
-          revokedAt: null,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-        },
-      });
+      const { total: active } = await tx.orm.public.Credential.where({
+        clientId: record.clientId,
+        projectId: record.projectId,
+        revokedAt: null,
+      })
+        .where((m) => or(m.expiresAt.isNull(), m.expiresAt.gt(now)))
+        .aggregate((a) => ({ total: a.count() }));
       if (active >= MAX_ACTIVE_CREDENTIALS) throw new CredentialLimitError();
 
       try {
-        await tx.credential.create({ data: credentialData(record) });
+        await tx.orm.public.Credential.create(credentialData(record));
       } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-          throw new CredentialConflictError();
-        }
+        if (isUniqueViolation(error)) throw new CredentialConflictError();
         throw error;
       }
       await this.audit.appendInTx(tx, record.projectId, {
@@ -132,22 +135,21 @@ export class PrismaCredentialRepo extends CredentialRepo {
   async revoke(id: string, principal: Principal, at: string): Promise<boolean> {
     return this.audit.transaction(async (tx) => {
       await lockCredentialWrites(tx, principal.projectId, principal.clientId);
-      const record = await tx.credential.findFirst({
-        where: { id, clientId: principal.clientId, projectId: principal.projectId },
-      });
+      const record = await tx.orm.public.Credential.where({
+        id,
+        clientId: principal.clientId,
+        projectId: principal.projectId,
+      }).first();
       if (record === null) return false;
       if (record.revokedAt !== null) return true;
 
-      const changed = await tx.credential.updateMany({
-        where: {
-          id,
-          clientId: principal.clientId,
-          projectId: principal.projectId,
-          revokedAt: null,
-        },
-        data: { revokedAt: new Date(at) },
-      });
-      if (changed.count === 0) return true;
+      const changed = await tx.orm.public.Credential.where({
+        id,
+        clientId: principal.clientId,
+        projectId: principal.projectId,
+        revokedAt: null,
+      }).updateAndCount({ revokedAt: new Date(at) });
+      if (changed === 0) return true;
       await this.audit.appendInTx(tx, record.projectId, {
         key: `credential:revoked:${record.id}`,
         actor: principal.clientId,
@@ -160,7 +162,7 @@ export class PrismaCredentialRepo extends CredentialRepo {
 
   async recordExpiry(id: string, at: string): Promise<void> {
     await this.audit.transaction(async (tx) => {
-      const record = await tx.credential.findUnique({ where: { id } });
+      const record = await tx.orm.public.Credential.where({ id }).first();
       if (
         record === null ||
         record.revokedAt !== null ||
@@ -171,16 +173,14 @@ export class PrismaCredentialRepo extends CredentialRepo {
         return;
       }
 
-      const changed = await tx.credential.updateMany({
-        where: {
-          id,
-          revokedAt: null,
-          expirationAuditedAt: null,
-          expiresAt: { lte: new Date(at) },
-        },
-        data: { expirationAuditedAt: new Date(at) },
-      });
-      if (changed.count === 0) return;
+      const changed = await tx.orm.public.Credential.where({
+        id,
+        revokedAt: null,
+        expirationAuditedAt: null,
+      })
+        .where((m) => m.expiresAt.lte(new Date(at)))
+        .updateAndCount({ expirationAuditedAt: new Date(at) });
+      if (changed === 0) return;
       await this.audit.appendInTx(tx, record.projectId, {
         key: `credential:expired:${record.id}`,
         actor: 'system',

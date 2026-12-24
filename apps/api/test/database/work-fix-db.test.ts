@@ -22,6 +22,7 @@ describe.skipIf(!dbTestEnabled)('fake Work dependencies over the real store', ()
 
   test('the adapter reads through a real WorkItemRepo, not a per-project Map', async () => {
     const adapter = fakeWorkApi(db, audit, { projectId: '12345' });
+    await adapter.ready;
     expect(adapter.repo).toBeInstanceOf(WorkItemRepo);
     expect((await adapter.repo.read({ projectId: '12345', id: 'work-1' })).item.id).toBe('work-1');
 

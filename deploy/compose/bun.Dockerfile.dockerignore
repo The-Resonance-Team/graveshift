@@ -26,6 +26,5 @@ tests
 .npmrc
 .DS_Store
 # Generated locally by bun install; the api image generates its own copy.
-apps/api/src/generated
 # Local git worktree checked out under the repo root (not a build input).
 feat-console-add-fixture-based-operations-worksp

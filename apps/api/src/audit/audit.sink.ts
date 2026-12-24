@@ -1,12 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { AuditDraft, AuditEntry } from '@graveshift/core';
-import type { Prisma } from '@prisma/client';
-
+import type { TransactionClient } from '../prisma/types';
 import type { AuditPage, PolicyUsage, VerifyResult } from './audit.types';
 
 /** The caller-owned database unit an audit write can join so facts and entry commit together. */
-export type AuditTransaction = Prisma.TransactionClient;
+export type AuditTransaction = TransactionClient;
 
 /**
  * One audit write request. `projectId` is the scope from ADR 0018: every audit entry

@@ -99,7 +99,7 @@ async function start(
 /** Read through the real audit reader; no in-memory record store exists. */
 const entries = (projectId: string) => fixture.audit.list(projectId);
 const projects = async (): Promise<string[]> => {
-  const rows = await fixture.db.auditEntry.findMany({ select: { projectId: true } });
+  const rows = await fixture.db.orm.public.AuditEntry.select('projectId').all();
   return [...new Set(rows.map((row) => row.projectId))].sort();
 };
 const types = async (projectId: string): Promise<string[]> =>

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { PrismaIdentityRepo } from '../../src/identity/repo/identity.repo';
 import type { PrismaService } from '../../src/infra/prisma.service';
+import type { Queryable } from '../../src/prisma/types';
 import { ProjectGrant } from '../../src/internal/project-grant';
 import { dbTestEnabled, openTestDatabase, resetDatabase } from './fixtures';
 
@@ -21,6 +22,28 @@ const PROJECT_TABLES = [
   'action_claims',
   'credentials',
 ] as const;
+
+function execRaw(q: Queryable, statement: string): Promise<unknown> {
+  return q.execute(
+    q.raw
+      .sql([statement] as unknown as TemplateStringsArray)
+      .affectedCount()
+      .build(),
+  );
+}
+
+function queryRaw<Row extends Record<string, unknown>>(
+  q: Queryable,
+  statement: string,
+  columns: Record<string, string>,
+): Promise<Row[]> {
+  return q.query(
+    q.raw
+      .sql([statement] as unknown as TemplateStringsArray)
+      .returnsRow(columns as never)
+      .build(),
+  ) as unknown as Promise<Row[]>;
+}
 
 async function runInOrder(
   statements: string[],
@@ -73,41 +96,45 @@ describe.skipIf(!dbTestEnabled)('identity migration data rewrite', () => {
 
   test('migration from local to two numeric ids rewrites all seven tables in one transaction', async () => {
     await resetDatabase(db);
-    await db.$executeRawUnsafe('DELETE FROM "projects"');
-    await db.$executeRawUnsafe('DELETE FROM "organizations"');
-    await db.$executeRawUnsafe('DELETE FROM "daemon_grants"');
+    await execRaw(db.client, 'DELETE FROM "projects"');
+    await execRaw(db.client, 'DELETE FROM "organizations"');
+    await execRaw(db.client, 'DELETE FROM "daemon_grants"');
     await runInOrder([...legacySeeds('local'), ...legacySeeds('local-2')], (statement) =>
-      db.$executeRawUnsafe(statement),
+      execRaw(db.client, statement),
     );
 
     const statements = rewriteStatements();
-    await db.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe('DROP TABLE IF EXISTS pg_temp."legacy_project_ids"');
-      await runInOrder(statements, (statement) => tx.$executeRawUnsafe(statement));
+    await db.transaction(async (tx) => {
+      await execRaw(tx, 'DROP TABLE IF EXISTS pg_temp."legacy_project_ids"');
+      await runInOrder(statements, (statement) => execRaw(tx, statement));
     });
 
     const legacyCounts = await Promise.all(
       PROJECT_TABLES.map((table) =>
-        db.$queryRawUnsafe<Array<{ count: string }>>(
+        queryRaw<{ count: string }>(
+          db.client,
           `SELECT count(*)::text AS count FROM "${table}" WHERE project_id IN ('local','local-2')`,
+          { count: 'pg/text@1' },
         ),
       ),
     );
     for (const legacy of legacyCounts) expect(Number(legacy[0]?.count ?? 0)).toBe(0);
-    const numericIds = await db.$queryRawUnsafe<Array<{ project_id: string }>>(
+    const numericIds = await queryRaw<{ project_id: string }>(
+      db.client,
       'SELECT DISTINCT project_id FROM work_items ORDER BY project_id',
+      { project_id: 'pg/text@1' },
     );
     const ids = numericIds.map((row) => row.project_id);
     expect(ids).toHaveLength(2);
     expect(ids.every((id) => /^\d+$/.test(id))).toBe(true);
 
-    const projects = await db.project.findMany({ orderBy: { projectId: 'asc' } });
+    const projects = await db.orm.public.Project.orderBy((m) => m.projectId.asc()).all();
     expect(projects.map((project) => project.projectId).sort()).toEqual([...ids].sort());
 
     // The stored daemon grant must name the migrated Projects so internal
     // routes do not answer 403 for them after the migration.
-    const grant = await db.daemonGrant.findUnique({ where: { name: 'default' } });
-    expect(grant?.projectIds.sort()).toEqual([...ids].sort());
+    const grant = await db.orm.public.DaemonGrant.where({ name: 'default' }).first();
+    expect([...(grant?.projectIds ?? [])].sort()).toEqual([...ids].sort());
 
     // The internal daemon route must be able to reach a migrated Project and
     // must still refuse a Project that is not in the stored grant.
@@ -117,44 +144,50 @@ describe.skipIf(!dbTestEnabled)('identity migration data rewrite', () => {
     await expect(grantService.assert(firstId)).resolves.toBeUndefined();
     await expect(grantService.assert('999999')).rejects.toThrow();
 
-    const mappingColumns = await db.$queryRaw<Array<{ column_name: string }>>`
-      SELECT column_name FROM information_schema.columns
-      WHERE table_schema = 'public'
-        AND table_name IN (
-          'work_items', 'fix_attempts', 'work_commands', 'hauntings',
-          'audit_entries', 'action_claims', 'credentials'
-        )
-        AND (column_name LIKE '%legacy%' OR column_name LIKE '%mapping%')
-    `;
+    const mappingColumns = await db.client.query(
+      db.client.raw.sql`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name IN (
+            'work_items', 'fix_attempts', 'work_commands', 'hauntings',
+            'audit_entries', 'action_claims', 'credentials'
+          )
+          AND (column_name LIKE '%legacy%' OR column_name LIKE '%mapping%')
+      `
+        .returnsRow({ column_name: 'pg/text@1' })
+        .build(),
+    );
     expect(mappingColumns).toHaveLength(0);
     await resetDatabase(db);
   });
 
   test('a late failure rolls back the whole rewrite and leaves no partial migration', async () => {
     await resetDatabase(db);
-    await db.$executeRawUnsafe('DELETE FROM "projects"');
-    await db.$executeRawUnsafe('DELETE FROM "organizations"');
-    await db.$executeRawUnsafe('DELETE FROM "daemon_grants"');
+    await execRaw(db.client, 'DELETE FROM "projects"');
+    await execRaw(db.client, 'DELETE FROM "organizations"');
+    await execRaw(db.client, 'DELETE FROM "daemon_grants"');
     await runInOrder(
       [...legacySeeds('atomic-local'), ...legacySeeds('atomic-local-2')],
-      (statement) => db.$executeRawUnsafe(statement),
+      (statement) => execRaw(db.client, statement),
     );
 
     const statements = rewriteStatements();
     await expect(
-      db.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe('DROP TABLE IF EXISTS pg_temp."legacy_project_ids"');
-        await runInOrder(statements, (statement) => tx.$executeRawUnsafe(statement));
-        await tx.$executeRawUnsafe('SELECT 1 / 0');
+      db.transaction(async (tx) => {
+        await execRaw(tx, 'DROP TABLE IF EXISTS pg_temp."legacy_project_ids"');
+        await runInOrder(statements, (statement) => execRaw(tx, statement));
+        await execRaw(tx, 'SELECT 1 / 0');
       }),
     ).rejects.toThrow();
 
-    const remaining = await db.$queryRawUnsafe<Array<{ count: bigint }>>(
+    const remaining = await queryRaw<{ count: string }>(
+      db.client,
       "SELECT count(*)::text AS count FROM work_items WHERE project_id IN ('atomic-local','atomic-local-2')",
+      { count: 'pg/text@1' },
     );
     expect(Number(remaining[0]?.count ?? 0)).toBe(2);
-    const projects = await db.project.count();
-    expect(projects).toBe(0);
+    const projects = await db.orm.public.Project.aggregate((a) => ({ total: a.count() }));
+    expect(projects.total).toBe(0);
     await resetDatabase(db);
   });
 });

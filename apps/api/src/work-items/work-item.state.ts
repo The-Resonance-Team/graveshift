@@ -8,8 +8,14 @@ import {
   type WorkRequest,
   type WorkSnapshot,
 } from '@graveshift/work';
-import type { Prisma } from '@prisma/client';
+import type {
+  ModelAccessor,
+  ScalarUpdateValues,
+  WhereCallbackResult,
+} from '@prisma/orm-postgres/orm-client';
 
+import type { Contract } from '../prisma/contract.d.js';
+import type { TransactionClient } from '../prisma/types';
 import { requestHash, toSnapshot } from './work-item.mapper';
 import {
   FIX_ATTEMPT_SELECT,
@@ -18,32 +24,45 @@ import {
   type CommandRow,
 } from './work-item.select';
 
+export type WorkItemPatch = Omit<ScalarUpdateValues<Contract, 'WorkItem', 'public'>, 'version'>;
+export type FixAttemptPatch = Omit<ScalarUpdateValues<Contract, 'FixAttempt', 'public'>, 'version'>;
+export type AttemptCondition = (
+  m: ModelAccessor<Contract, 'FixAttempt', 'public'>,
+) => WhereCallbackResult<Contract>;
+
 export async function loadWork(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   ref: CanonicalWorkRef,
 ): Promise<WorkSnapshot> {
-  const row = await tx.workItem.findFirst({ where: ref, select: WORK_ITEM_SELECT });
+  const row = await tx.orm.public.WorkItem.where(ref)
+    .select(...WORK_ITEM_SELECT)
+    .first();
   if (row === null) throw new WorkError('WORK_NOT_FOUND', 'This Work item does not exist');
   const attempt =
     row.activeAttemptId === null
       ? null
-      : await tx.fixAttempt.findFirst({
-          where: { id: row.activeAttemptId, projectId: ref.projectId, workItemId: ref.id },
-          select: FIX_ATTEMPT_SELECT,
-        });
+      : await tx.orm.public.FixAttempt.where({
+          id: row.activeAttemptId,
+          projectId: ref.projectId,
+          workItemId: ref.id,
+        })
+          .select(...FIX_ATTEMPT_SELECT)
+          .first();
   return toSnapshot(row, attempt ?? undefined);
 }
 
 export async function commandReceipt(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   caller: WorkCaller,
   id: string,
   request?: WorkRequest,
 ): Promise<CommandRow | null> {
-  const row = await tx.workCommand.findUnique({
-    where: { projectId_commandId: { projectId: caller.projectId, commandId: caller.commandId } },
-    select: WORK_COMMAND_SELECT,
-  });
+  const row = await tx.orm.public.WorkCommand.where({
+    projectId: caller.projectId,
+    commandId: caller.commandId,
+  })
+    .select(...WORK_COMMAND_SELECT)
+    .first();
   if (
     row &&
     (row.workItemId !== id ||
@@ -60,25 +79,22 @@ export function recordedOutcome(row: CommandRow): WorkOutcome | null {
 }
 
 export async function createReceipt(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   caller: WorkCaller,
   id: string,
   request: WorkRequest,
   workVersion: number,
   attemptId?: string,
 ): Promise<void> {
-  await tx.workCommand.create({
-    data: {
-      projectId: caller.projectId,
-      commandId: caller.commandId,
-      workItemId: id,
-      actor: caller.actor,
-      kind: request.kind,
-      requestHash: requestHash(caller, id, request),
-      workVersion,
-      ...(attemptId === undefined ? {} : { attemptId }),
-    },
-    select: { commandId: true },
+  await tx.orm.public.WorkCommand.create({
+    projectId: caller.projectId,
+    commandId: caller.commandId,
+    workItemId: id,
+    actor: caller.actor,
+    kind: request.kind,
+    requestHash: requestHash(caller, id, request),
+    workVersion,
+    ...(attemptId === undefined ? {} : { attemptId }),
   });
 }
 
@@ -113,43 +129,45 @@ export function activeAttempt(
 }
 
 export async function fenceWork(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   caller: WorkCaller,
   id: string,
   snapshot: WorkSnapshot,
-  data: Prisma.WorkItemUpdateManyMutationInput,
+  data: WorkItemPatch,
 ): Promise<void> {
-  const changed = await tx.workItem.updateMany({
-    where: {
-      projectId: caller.projectId,
-      id,
-      version: snapshot.version,
-      status: snapshot.item.status,
-      activeAttemptId: snapshot.activeAttempt?.id ?? null,
-    },
-    data: { ...data, version: { increment: 1 } },
-  });
-  if (changed.count !== 1) changedState();
+  const changed = await tx.orm.public.WorkItem.where({
+    projectId: caller.projectId,
+    id,
+    version: snapshot.version,
+    status: snapshot.item.status,
+    activeAttemptId: snapshot.activeAttempt?.id ?? null,
+  }).updateAndCount((m, { fns }) => ({
+    ...data,
+    version: fns.raw`${m.version} + 1`.returns('pg/int4@1'),
+  }));
+  if (changed !== 1) changedState();
 }
 
 export async function fenceAttempt(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   caller: WorkCaller,
   attempt: FixAttempt,
-  data: Prisma.FixAttemptUpdateManyMutationInput,
-  condition: Prisma.FixAttemptWhereInput = {},
+  data: FixAttemptPatch,
+  condition?: AttemptCondition,
 ): Promise<void> {
-  const changed = await tx.fixAttempt.updateMany({
-    where: {
-      projectId: caller.projectId,
-      id: attempt.id,
-      workItemId: attempt.workItemId,
-      version: attempt.version,
-      state: attempt.state,
-      workerId: attempt.workerId,
-      AND: [condition],
-    },
-    data: { ...data, version: { increment: 1 } },
+  const collection = tx.orm.public.FixAttempt.where({
+    projectId: caller.projectId,
+    id: attempt.id,
+    workItemId: attempt.workItemId,
+    version: attempt.version,
+    state: attempt.state,
+    workerId: attempt.workerId,
   });
-  if (changed.count !== 1) changedState();
+  const changed = await (
+    condition === undefined ? collection : collection.where(condition)
+  ).updateAndCount((m, { fns }) => ({
+    ...data,
+    version: fns.raw`${m.version} + 1`.returns('pg/int4@1'),
+  }));
+  if (changed !== 1) changedState();
 }

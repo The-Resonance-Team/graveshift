@@ -10,7 +10,7 @@ import {
   type TriageSaveResult,
   type WorkCaller,
 } from '@graveshift/work';
-import type { Prisma } from '@prisma/client';
+import type { TransactionClient } from '../prisma/types';
 
 import type { AuditSink } from '../audit/audit.sink';
 import { newLease } from './work-item.lease';
@@ -28,7 +28,7 @@ import {
 } from './work-item.state';
 
 export async function saveTriage(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   audit: AuditSink,
   agents: WorkAgents,
   caller: WorkCaller,
@@ -58,10 +58,11 @@ export async function saveTriage(
   await createReceipt(tx, caller, id, request, snapshot.version + 1);
   const next = await loadWork(tx, { projectId: caller.projectId, id });
   if (decision.trigger === null) {
-    await tx.workCommand.update({
-      where: { projectId_commandId: { projectId: caller.projectId, commandId: caller.commandId } },
-      data: { result: { kind: 'triage', result: { item: next.item, autoFix: null } } },
-      select: { commandId: true },
+    await tx.orm.public.WorkCommand.where({
+      projectId: caller.projectId,
+      commandId: caller.commandId,
+    }).updateFirst({
+      result: { kind: 'triage', result: { item: next.item, autoFix: null } } as never,
     });
   }
   await audit.appendInTx(
@@ -73,7 +74,7 @@ export async function saveTriage(
 }
 
 export async function claimFix(
-  tx: Prisma.TransactionClient,
+  tx: TransactionClient,
   audit: AuditSink,
   agents: WorkAgents,
   caller: WorkCaller,
@@ -104,28 +105,24 @@ export async function claimFix(
     activeAttemptId: attemptId,
     ...(trigger === 'fix_now' ? { fixPriority: FIX_QUEUE_FRONT } : {}),
   });
-  const row = await tx.fixAttempt.create({
-    data: {
-      id: attemptId,
-      projectId: caller.projectId,
-      commandId: caller.commandId,
-      workItemId: id,
-      agent: agent.name,
-      trigger,
-      state: 'claimed',
-      params: {},
-      ...(await newLease(tx, caller)),
-    },
-    select: FIX_ATTEMPT_SELECT,
+  const row = await tx.orm.public.FixAttempt.select(...FIX_ATTEMPT_SELECT).create({
+    id: attemptId,
+    projectId: caller.projectId,
+    commandId: caller.commandId,
+    workItemId: id,
+    agent: agent.name,
+    trigger,
+    state: 'claimed',
+    params: {} as never,
+    ...(await newLease(tx, caller)),
   });
   if (receipt === null)
     await createReceipt(tx, caller, id, input.command, snapshot.version + 1, attemptId);
   else
-    await tx.workCommand.update({
-      where: { projectId_commandId: { projectId: caller.projectId, commandId: caller.commandId } },
-      data: { attemptId },
-      select: { commandId: true },
-    });
+    await tx.orm.public.WorkCommand.where({
+      projectId: caller.projectId,
+      commandId: caller.commandId,
+    }).updateFirst({ attemptId });
   const next = await loadWork(tx, { projectId: caller.projectId, id });
   await audit.appendInTx(
     tx,

@@ -1,11 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { or } from '@prisma/orm-postgres/orm-client';
 import type { Diagnosis, PrRef, WorkItem } from '@graveshift/core';
 
 import { AUDIT_SINK, type AuditSink } from '../audit/audit.sink';
 import { inAuditTransaction } from '../audit/audit.transaction';
 import { PrismaService } from '../infra/prisma.service';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
+
+import type { Models } from '../prisma/contract.d.js';
+import { asRow, isUniqueViolation, requireRow } from '../prisma/errors';
+import type { TransactionClient } from '../prisma/types';
 import { issueBody, issueTitle, prCommentBody } from './github-issue.body';
 
 export const issueMarker = (projectId: string, workItemId: string) =>
@@ -18,9 +23,14 @@ export const prMarker = (projectId: string, workItemId: string, number: number) 
     .digest('hex')}`;
 
 const lease = (minutes: number) => new Date(Date.now() + minutes * 60_000);
-const expired = (now: Date) => ({
-  OR: [{ creationLeaseUntil: null }, { creationLeaseUntil: { lt: now } }],
-});
+const claimedWithRepository = <
+  Row extends { repository: Scalars<Models.public_GithubRepository> | null },
+>(
+  link: Row | null,
+) =>
+  link === null
+    ? undefined
+    : { ...link, repository: asRow(link.repository, 'The linked repository is missing') };
 
 @Injectable()
 export class GithubSyncRepo {
@@ -30,29 +40,35 @@ export class GithubSyncRepo {
   ) {}
 
   async ensureInTx(
-    tx: Prisma.TransactionClient,
+    tx: TransactionClient,
     input: { projectId: string; item: WorkItem; diagnosis: Diagnosis },
   ): Promise<void> {
-    const link = await tx.githubServiceLink.findUnique({
-      where: { projectId_service: { projectId: input.projectId, service: input.item.service } },
-      include: { repository: true },
-    });
-    const repo = link?.repository;
-    if (repo === undefined || !repo.autoIssues || (!repo.private && !repo.publicConfirmed)) return;
+    const link = await tx.orm.public.GithubServiceLink.where({
+      projectId: input.projectId,
+      service: input.item.service,
+    })
+      .include('repository')
+      .first();
+    if (link === null) return;
+    const repo = asRow(link.repository);
+    if (!repo.autoIssues || (!repo.private && !repo.publicConfirmed)) return;
     const marker = issueMarker(input.projectId, input.item.id);
-    await tx.githubIssueLink.createMany({
-      data: {
-        projectId: input.projectId,
-        workItemId: input.item.id,
-        repositoryId: repo.id,
-        incidentId: input.diagnosis.incidentId,
-        marker,
-        state: repo.accessible ? 'pending' : 'blocked',
-        issueTitle: issueTitle(input.item),
-        issueBody: issueBody({ ...input, marker }),
-      },
-      skipDuplicates: true,
-    });
+    await tx.orm.public.GithubIssueLink.createAndCount(
+      [
+        {
+          projectId: input.projectId,
+          workItemId: input.item.id,
+          repositoryId: repo.id,
+          incidentId: input.diagnosis.incidentId,
+          marker,
+          state: repo.accessible ? 'pending' : 'blocked',
+          issueTitle: issueTitle(input.item),
+          issueBody: issueBody({ ...input, marker }),
+          updatedAt: new Date(),
+        },
+      ],
+      { onConflict: 'skip' },
+    );
   }
 
   async updateSettings(input: {
@@ -61,31 +77,36 @@ export class GithubSyncRepo {
     service: string;
     autoIssues: boolean;
     confirmPublic: boolean;
-    authorize: (tx: Prisma.TransactionClient) => Promise<boolean>;
+    authorize: (tx: TransactionClient) => Promise<boolean>;
   }): Promise<void> {
     try {
       await inAuditTransaction(this.db, async (tx) => {
         if (!(await input.authorize(tx)))
           throw new ForbiddenException('Project access is no longer valid');
-        const link = await tx.githubServiceLink.findUnique({
-          where: { projectId_service: { projectId: input.projectId, service: input.service } },
-          include: { repository: true },
-        });
-        const repo = link?.repository;
-        if (repo === undefined || !repo.accessible)
-          throw new ForbiddenException('The repository is not available');
+        const link = await tx.orm.public.GithubServiceLink.where({
+          projectId: input.projectId,
+          service: input.service,
+        })
+          .include('repository')
+          .first();
+        if (link === null) throw new ForbiddenException('The repository is not available');
+        const repo = asRow(link.repository);
+        if (!repo.accessible) throw new ForbiddenException('The repository is not available');
         if (input.autoIssues && !repo.private && !input.confirmPublic)
           throw new ForbiddenException('Public repository issue creation needs confirmation');
         const publicConfirmed = repo.private ? false : repo.publicConfirmed || input.confirmPublic;
-        await tx.githubRepository.update({
-          where: { id: repo.id },
-          data: { autoIssues: input.autoIssues, publicConfirmed },
-        });
+        await requireRow(
+          tx.orm.public.GithubRepository.where({ id: repo.id }).updateFirst({
+            autoIssues: input.autoIssues,
+            publicConfirmed,
+          }),
+          'The repository is missing',
+        );
         if (input.autoIssues)
-          await tx.githubIssueLink.updateMany({
-            where: { repositoryId: repo.id, state: 'blocked' },
-            data: { state: 'pending', creationLeaseUntil: null },
-          });
+          await tx.orm.public.GithubIssueLink.where({
+            repositoryId: repo.id,
+            state: 'blocked',
+          }).updateAndCount({ state: 'pending', creationLeaseUntil: null });
         await this.audit.appendInTx(tx, input.projectId, {
           key: `github:issue-settings:${randomUUID()}`,
           actor: input.accountId,
@@ -100,171 +121,178 @@ export class GithubSyncRepo {
         });
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+      if (isUniqueViolation(error))
         throw new ConflictException('Repository settings changed concurrently');
       throw error;
     }
   }
 
   async claimCreation(now = new Date()) {
-    const candidate = await this.db.githubIssueLink.findFirst({
-      where: { state: { in: ['pending', 'creating'] }, issueNumber: null, ...expired(now) },
-      orderBy: { createdAt: 'asc' },
-    });
+    const candidate = await this.db.orm.public.GithubIssueLink.where((m) =>
+      or(m.state.eq('pending'), m.state.eq('creating')),
+    )
+      .where({ issueNumber: null })
+      .where((m) => or(m.creationLeaseUntil.isNull(), m.creationLeaseUntil.lt(now)))
+      .orderBy((m) => m.createdAt.asc())
+      .first();
     if (candidate === null) return undefined;
-    const claimed = await this.db.githubIssueLink.updateMany({
-      where: {
-        id: candidate.id,
-        state: { in: ['pending', 'creating'] },
-        issueNumber: null,
-        ...expired(now),
-      },
-      data: { state: 'creating', creationLeaseUntil: lease(2), creationAttempts: { increment: 1 } },
-    });
-    if (claimed.count !== 1) return undefined;
-    return this.db.githubIssueLink.findUnique({
-      where: { id: candidate.id },
-      include: { repository: true },
-    });
+    const claimed = await this.db.orm.public.GithubIssueLink.where({ id: candidate.id })
+      .where((m) => or(m.state.eq('pending'), m.state.eq('creating')))
+      .where({ issueNumber: null })
+      .where((m) => or(m.creationLeaseUntil.isNull(), m.creationLeaseUntil.lt(now)))
+      .updateAndCount((m, { fns }) => ({
+        state: 'creating',
+        creationLeaseUntil: lease(2),
+        creationAttempts: fns.raw`${m.creationAttempts} + 1`.returns('pg/int4@1'),
+      }));
+    if (claimed !== 1) return undefined;
+    return claimedWithRepository(
+      await this.db.orm.public.GithubIssueLink.where({ id: candidate.id })
+        .include('repository')
+        .first(),
+    );
   }
 
   async completeCreation(id: string, issue: { number: number; url: string }) {
-    await this.db.githubIssueLink.update({
-      where: { id },
-      data: {
+    await requireRow(
+      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
         issueNumber: issue.number,
         issueUrl: issue.url,
         state: 'open',
         creationLeaseUntil: null,
-      },
-    });
+      }),
+      'The issue link is missing',
+    );
   }
 
   async releaseCreation(id: string) {
-    await this.db.githubIssueLink.update({
-      where: { id },
-      data: { state: 'pending', creationLeaseUntil: null },
-    });
+    await requireRow(
+      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+        state: 'pending',
+        creationLeaseUntil: null,
+      }),
+      'The issue link is missing',
+    );
   }
 
   async blockCreation(id: string) {
-    await this.db.githubIssueLink.update({
-      where: { id },
-      data: { state: 'blocked', creationLeaseUntil: null },
-    });
+    await requireRow(
+      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+        state: 'blocked',
+        creationLeaseUntil: null,
+      }),
+      'The issue link is missing',
+    );
   }
 
   async setDesiredState(projectId: string, incidentId: string, state: 'open' | 'closed') {
-    await this.db.githubIssueLink.updateMany({
-      where: { projectId, incidentId },
-      data: { desiredState: state },
+    await this.db.orm.public.GithubIssueLink.where({ projectId, incidentId }).updateAndCount({
+      desiredState: state,
     });
   }
 
   async claimState(now = new Date()) {
-    const candidate = await this.db.githubIssueLink.findFirst({
-      where: {
-        desiredState: { in: ['open', 'closed'] },
-        issueNumber: { not: null },
-        ...expired(now),
-      },
-      orderBy: { updatedAt: 'asc' },
-    });
+    const candidate = await this.db.orm.public.GithubIssueLink.where((m) =>
+      or(m.desiredState.eq('open'), m.desiredState.eq('closed')),
+    )
+      .where((m) => m.issueNumber.isNotNull())
+      .where((m) => or(m.creationLeaseUntil.isNull(), m.creationLeaseUntil.lt(now)))
+      .orderBy((m) => m.updatedAt.asc())
+      .first();
     if (candidate === null) return undefined;
-    const claimed = await this.db.githubIssueLink.updateMany({
-      where: {
-        id: candidate.id,
-        desiredState: { in: ['open', 'closed'] },
-        issueNumber: { not: null },
-        ...expired(now),
-      },
-      data: { creationLeaseUntil: lease(2) },
-    });
-    if (claimed.count !== 1) return undefined;
-    return this.db.githubIssueLink.findUnique({
-      where: { id: candidate.id },
-      include: { repository: true },
-    });
+    const claimed = await this.db.orm.public.GithubIssueLink.where({ id: candidate.id })
+      .where((m) => or(m.desiredState.eq('open'), m.desiredState.eq('closed')))
+      .where((m) => m.issueNumber.isNotNull())
+      .where((m) => or(m.creationLeaseUntil.isNull(), m.creationLeaseUntil.lt(now)))
+      .updateAndCount({ creationLeaseUntil: lease(2) });
+    if (claimed !== 1) return undefined;
+    return claimedWithRepository(
+      await this.db.orm.public.GithubIssueLink.where({ id: candidate.id })
+        .include('repository')
+        .first(),
+    );
   }
 
   async releaseState(id: string) {
-    await this.db.githubIssueLink.update({ where: { id }, data: { creationLeaseUntil: null } });
+    await requireRow(
+      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({ creationLeaseUntil: null }),
+      'The issue link is missing',
+    );
   }
 
   async completeState(id: string, state: 'open' | 'closed') {
-    await this.db.githubIssueLink.update({
-      where: { id },
-      data: { state, desiredState: null, creationLeaseUntil: null },
-    });
+    await requireRow(
+      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+        state,
+        desiredState: null,
+        creationLeaseUntil: null,
+      }),
+      'The issue link is missing',
+    );
   }
 
-  async recordPrInTx(
-    tx: Prisma.TransactionClient,
-    projectId: string,
-    workItemId: string,
-    pr: PrRef,
-  ) {
-    const link = await tx.githubIssueLink.findUnique({
-      where: { projectId_workItemId: { projectId, workItemId } },
-      include: { repository: true },
-    });
+  async recordPrInTx(tx: TransactionClient, projectId: string, workItemId: string, pr: PrRef) {
+    const link = await tx.orm.public.GithubIssueLink.where({ projectId, workItemId })
+      .include('repository')
+      .first();
     if (link === null) return;
-    if (
-      link.repository.fullName.toLowerCase() !== pr.repo.toLowerCase() ||
-      !link.repository.accessible
-    )
+    const repository = asRow(link.repository);
+    if (repository.fullName.toLowerCase() !== pr.repo.toLowerCase() || !repository.accessible)
       throw new ConflictException('The pull request repository does not match the issue link');
     const marker = prMarker(projectId, workItemId, pr.number);
     if (prCommentBody({ marker, ...pr }) === undefined)
       throw new ConflictException('The pull request URL is invalid');
     if (link.prNumber !== null && link.prNumber !== pr.number)
       throw new ConflictException('A different pull request is already linked');
-    await tx.githubIssueLink.update({
-      where: { id: link.id },
-      data: { prNumber: pr.number, prUrl: pr.url, prCommentLeaseUntil: null },
-    });
+    await requireRow(
+      tx.orm.public.GithubIssueLink.where({ id: link.id }).updateFirst({
+        prNumber: pr.number,
+        prUrl: pr.url,
+        prCommentLeaseUntil: null,
+      }),
+      'The issue link is missing',
+    );
   }
 
   async claimComment(now = new Date()) {
-    const commentExpired = {
-      OR: [{ prCommentLeaseUntil: null }, { prCommentLeaseUntil: { lt: now } }],
-    };
-    const candidate = await this.db.githubIssueLink.findFirst({
-      where: {
-        issueNumber: { not: null },
-        prNumber: { not: null },
-        prCommentedAt: null,
-        repository: { accessible: true },
-        ...commentExpired,
-      },
-      orderBy: { updatedAt: 'asc' },
-    });
+    const candidate = await this.db.orm.public.GithubIssueLink.where((m) =>
+      m.issueNumber.isNotNull(),
+    )
+      .where((m) => m.prNumber.isNotNull())
+      .where({ prCommentedAt: null })
+      .where((m) => m.repository.some({ accessible: true }))
+      .where((m) => or(m.prCommentLeaseUntil.isNull(), m.prCommentLeaseUntil.lt(now)))
+      .orderBy((m) => m.updatedAt.asc())
+      .first();
     if (candidate === null) return undefined;
-    const claimed = await this.db.githubIssueLink.updateMany({
-      where: {
-        id: candidate.id,
-        issueNumber: { not: null },
-        prNumber: { not: null },
-        prCommentedAt: null,
-        ...commentExpired,
-      },
-      data: { prCommentLeaseUntil: lease(2) },
-    });
-    if (claimed.count !== 1) return undefined;
-    return this.db.githubIssueLink.findUnique({
-      where: { id: candidate.id },
-      include: { repository: true },
-    });
+    const claimed = await this.db.orm.public.GithubIssueLink.where({ id: candidate.id })
+      .where((m) => m.issueNumber.isNotNull())
+      .where((m) => m.prNumber.isNotNull())
+      .where({ prCommentedAt: null })
+      .where((m) => or(m.prCommentLeaseUntil.isNull(), m.prCommentLeaseUntil.lt(now)))
+      .updateAndCount({ prCommentLeaseUntil: lease(2) });
+    if (claimed !== 1) return undefined;
+    return claimedWithRepository(
+      await this.db.orm.public.GithubIssueLink.where({ id: candidate.id })
+        .include('repository')
+        .first(),
+    );
   }
 
   async completeComment(id: string) {
-    await this.db.githubIssueLink.update({
-      where: { id },
-      data: { prCommentedAt: new Date(), prCommentLeaseUntil: null },
-    });
+    await requireRow(
+      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+        prCommentedAt: new Date(),
+        prCommentLeaseUntil: null,
+      }),
+      'The issue link is missing',
+    );
   }
 
   async releaseComment(id: string) {
-    await this.db.githubIssueLink.update({ where: { id }, data: { prCommentLeaseUntil: null } });
+    await requireRow(
+      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({ prCommentLeaseUntil: null }),
+      'The issue link is missing',
+    );
   }
 }

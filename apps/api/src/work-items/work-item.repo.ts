@@ -23,7 +23,7 @@ import {
   type WorkSnapshot,
 } from '@graveshift/work';
 import { Inject, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { optionalFilters } from '@prisma/orm-postgres/orm-client';
 import { subHours } from 'date-fns';
 import type { WorkItem } from '@graveshift/core';
 
@@ -31,6 +31,8 @@ import { AUDIT_SINK, type AuditSink } from '../audit/audit.sink';
 import { inAuditTransaction } from '../audit/audit.transaction';
 import { PrismaService } from '../infra/prisma.service';
 import { ProjectGrant } from '../internal/project-grant';
+import { advisoryLock } from '../prisma/raw';
+import type { TransactionClient } from '../prisma/types';
 import { hauntingWorkId, type HauntingWork } from './work-haunting.mapper';
 import { claimFix, saveTriage } from './work-item.admission';
 import { toWorkItem, workAudit } from './work-item.mapper';
@@ -61,17 +63,19 @@ export class WorkItemRepo {
 
   async findByHaunting(projectId: string, incidentId: string): Promise<WorkItem | undefined> {
     await this.project(projectId);
-    const row = await this.prisma.workItem.findFirst({
-      where: { projectId, id: hauntingWorkId(projectId, incidentId) },
-      select: WORK_ITEM_SELECT,
-    });
+    const row = await this.prisma.orm.public.WorkItem.where({
+      projectId,
+      id: hauntingWorkId(projectId, incidentId),
+    })
+      .select(...WORK_ITEM_SELECT)
+      .first();
     return row === null ? undefined : toWorkItem(row);
   }
 
   async createFromHaunting(
     input: FromHaunting,
     prepared: HauntingWork,
-    onCreated?: (tx: Prisma.TransactionClient) => Promise<void>,
+    onCreated?: (tx: TransactionClient) => Promise<void>,
   ): Promise<CreatedWorkResult> {
     await this.project(input.projectId);
     const id = hauntingWorkId(input.projectId, input.incidentId);
@@ -80,19 +84,21 @@ export class WorkItemRepo {
     }
     return inAuditTransaction(this.prisma, async (tx) => {
       const { draftPr, ...item } = prepared.item;
-      const created = await tx.workItem.createMany({
-        data: {
-          ...item,
-          projectId: input.projectId,
-          startDate: null,
-          dueDate: null,
-          draftPr: draftPr ?? Prisma.DbNull,
-          diagnosis: prepared.diagnosis,
-        },
-        skipDuplicates: true,
-      });
+      const created = await tx.orm.public.WorkItem.createAndCount(
+        [
+          {
+            ...item,
+            projectId: input.projectId,
+            startDate: null,
+            dueDate: null,
+            draftPr: draftPr ?? null,
+            diagnosis: prepared.diagnosis as never,
+          },
+        ],
+        { onConflict: 'skip' },
+      );
       const current = await loadWork(tx, { projectId: input.projectId, id });
-      if (created.count !== 0) {
+      if (created !== 0) {
         await this.audit.appendInTx(tx, input.projectId, {
           key: `work:created:${id}`,
           actor: 'wraith',
@@ -102,48 +108,45 @@ export class WorkItemRepo {
         });
         await onCreated?.(tx);
       }
-      return { item: current.item, created: created.count !== 0 };
+      return { item: current.item, created: created !== 0 };
     });
   }
 
   async publicationCount(projectId: string): Promise<number> {
     await this.project(projectId);
     // Later recovery updates keep an old publication in this conservative admission window.
-    return this.prisma.fixAttempt.count({
-      where: {
-        projectId,
-        publication: { not: Prisma.AnyNull },
-        updatedAt: { gte: subHours(new Date(), 1) },
-      },
-    });
+    const result = await this.prisma.orm.public.FixAttempt.where({ projectId })
+      .where((m) => m.publication.isNotNull())
+      .where((m) => m.updatedAt.gte(subHours(new Date(), 1)))
+      .aggregate((a) => ({ total: a.count() }));
+    return result.total;
   }
 
   async list(projectId: string, query: WorkListQuery): Promise<WorkItemListResponse> {
     await this.project(projectId);
     const { offset, limit, ...filters } = query;
-    const where = { projectId, ...filters } satisfies Prisma.WorkItemWhereInput;
-    return this.prisma.$transaction(
+    return this.prisma.transaction(
       async (tx) => {
+        const items = tx.orm.public.WorkItem.where({ projectId }).with(optionalFilters(filters));
         const [rows, total] = await Promise.all([
-          tx.workItem.findMany({
-            where,
-            orderBy: [{ fixPriority: 'asc' }, { title: 'asc' }, { id: 'asc' }],
-            skip: offset,
-            take: limit,
-            select: WORK_ITEM_SELECT,
-          }),
-          tx.workItem.count({ where }),
+          items
+            .orderBy([(w) => w.fixPriority.asc(), (w) => w.title.asc(), (w) => w.id.asc()])
+            .offset(offset)
+            .limit(limit)
+            .select(...WORK_ITEM_SELECT)
+            .all(),
+          items.aggregate((a) => ({ total: a.count() })),
         ]);
-        return { items: rows.map(toWorkItem), total, offset, limit };
+        return { items: rows.map(toWorkItem), total: total.total, offset, limit };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      { isolationLevel: 'RepeatableRead' },
     );
   }
 
   async read(ref: CanonicalWorkRef): Promise<WorkSnapshot> {
     await this.project(ref.projectId);
-    return this.prisma.$transaction((tx) => loadWork(tx, ref), {
-      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    return this.prisma.transaction((tx) => loadWork(tx, ref), {
+      isolationLevel: 'RepeatableRead',
     });
   }
 
@@ -193,7 +196,7 @@ export class WorkItemRepo {
     input,
     onRecorded,
   }: WorkStateCall<RecordPublication> & {
-    onRecorded?: (tx: Prisma.TransactionClient) => Promise<void>;
+    onRecorded?: (tx: TransactionClient) => Promise<void>;
   }): Promise<WorkSnapshot> {
     const snapshot = await this.change(caller, async (tx) => {
       const saved = await recordPublication(tx, caller, id, input);
@@ -228,14 +231,14 @@ export class WorkItemRepo {
     return this.change(caller, (tx) => abortPublication(tx, this.audit, caller, id, input));
   }
 
-  private async lockCommand(tx: Prisma.TransactionClient, caller: WorkCaller): Promise<void> {
+  private async lockCommand(tx: TransactionClient, caller: WorkCaller): Promise<void> {
     const owner = JSON.stringify(['work-command', caller.projectId, caller.commandId]);
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${owner}, 0))::text`;
+    await advisoryLock(tx, owner);
   }
 
   private async change<Result>(
     caller: WorkCaller,
-    task: (tx: Prisma.TransactionClient) => Promise<Result>,
+    task: (tx: TransactionClient) => Promise<Result>,
   ): Promise<Result> {
     await this.project(caller.projectId);
     return inAuditTransaction(this.prisma, async (tx) => {

@@ -1,3 +1,4 @@
+import { all } from '@prisma/orm-postgres/orm-client';
 import { describe, expect, spyOn, test } from 'bun:test';
 
 import { dbTestEnabled, openTestDatabase } from '../../test/database/fixtures';
@@ -11,9 +12,10 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
   test('a new claim and its admission audit commit as one unit', async () => {
     const input = await fixture.input();
     expect(await fixture.repo.claim(input)).toEqual({ kind: 'claimed' });
-    const row = await fixture.db.actionClaim.findUniqueOrThrow({
-      where: { projectId_tokenId: { projectId: input.projectId, tokenId: 'token-1' } },
-    });
+    const row = await fixture.db.orm.public.ActionClaim.where({
+      projectId: input.projectId,
+      tokenId: 'token-1',
+    }).firstOrThrow();
     expect(row).toMatchObject({
       projectId: 'project-1',
       tokenId: 'token-1',
@@ -37,8 +39,12 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
         actionRepo(other).claim(input),
       ]);
       expect(outcomes.map((result) => result.kind).sort()).toEqual(['claimed', 'uncertain']);
-      expect(await fixture.db.actionClaim.count()).toBe(1);
-      expect(await fixture.db.auditEntry.count()).toBe(1);
+      expect(
+        (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(1);
+      expect(
+        (await fixture.db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(1);
     } finally {
       await other.onModuleDestroy();
     }
@@ -55,7 +61,9 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
       ]);
       expect(outcomes.filter((result) => result.kind === 'claimed')).toHaveLength(1);
       expect(outcomes).toContainEqual({ kind: 'denied', reason: 'policy_rate_limited' });
-      expect(await fixture.db.actionClaim.count()).toBe(1);
+      expect(
+        (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(1);
       expect(await fixture.audit.verifyChain('project-1')).toEqual({ ok: true, length: 1 });
     } finally {
       await other.onModuleDestroy();
@@ -70,7 +78,9 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
       expect(await Promise.all([fixture.repo.claim(api), actionRepo(other).claim(worker)])).toEqual(
         [{ kind: 'claimed' }, { kind: 'claimed' }],
       );
-      expect(await fixture.db.actionClaim.count()).toBe(2);
+      expect(
+        (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(2);
       expect(await fixture.audit.verifyChain('project-1')).toEqual({ ok: true, length: 2 });
     } finally {
       await other.onModuleDestroy();
@@ -93,8 +103,12 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
         kind: 'known',
         result: completion.completion.result,
       });
-      expect(await fixture.db.actionClaim.count()).toBe(1);
-      expect(await fixture.db.auditEntry.count()).toBe(2);
+      expect(
+        (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(1);
+      expect(
+        (await fixture.db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(2);
     } finally {
       await fresh.onModuleDestroy();
     }
@@ -107,7 +121,9 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
     expect(await fixture.repo.claim(replacement)).toEqual({ kind: 'uncertain' });
     const changed = await fixture.input('token-1', 'worker', 'changed-action');
     expect(await fixture.repo.claim(changed)).toEqual({ kind: 'uncertain' });
-    expect(await fixture.db.actionClaim.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('an admission audit failure rolls back token consumption and capacity', async () => {
@@ -120,8 +136,12 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
     } finally {
       append.mockRestore();
     }
-    expect(await fixture.db.actionClaim.count()).toBe(0);
-    expect(await fixture.db.auditEntry.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
+    expect(
+      (await fixture.db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
     expect(await fixture.repo.claim(input)).toEqual({ kind: 'claimed' });
   });
 
@@ -130,25 +150,27 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
     expect(await fixture.repo.claim(expired)).toEqual({ kind: 'denied', reason: 'expired' });
     const future = claimInput(Date.parse('2100-01-01T00:00:00Z'));
     expect(await fixture.repo.claim(future)).toEqual({ kind: 'denied', reason: 'not_yet_valid' });
-    expect(await fixture.db.actionClaim.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
     expect(await fixture.repo.claim(await fixture.input())).toEqual({ kind: 'claimed' });
   });
 
   test('unfinished claims keep capacity even after their rate window and TTL expire', async () => {
     const input = await fixture.input();
     await fixture.repo.claim(input);
-    await fixture.db.actionClaim.updateMany({
-      data: {
-        admittedAt: new Date('2000-01-01T00:00:00Z'),
-        expiresAt: new Date('2000-01-01T00:15:00Z'),
-      },
+    await fixture.db.orm.public.ActionClaim.where(all()).updateAndCount({
+      admittedAt: new Date('2000-01-01T00:00:00Z'),
+      expiresAt: new Date('2000-01-01T00:15:00Z'),
     });
     expect(await fixture.repo.claim(input)).toEqual({ kind: 'uncertain' });
     expect(await fixture.repo.claim(await fixture.input('second'))).toEqual({
       kind: 'denied',
       reason: 'policy_rate_limited',
     });
-    expect(await fixture.db.actionClaim.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('projects have separate tokens, action identities and Grave limits', async () => {
@@ -160,7 +182,9 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
     expect(
       await actionRepo(fixture.db, 'project-2').claim({ ...input, projectId: 'project-2' }),
     ).toEqual({ kind: 'claimed' });
-    expect(await fixture.db.actionClaim.count()).toBe(2);
+    expect(
+      (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(2);
     expect(await fixture.audit.verifyChain('project-2')).toEqual({ ok: true, length: 1 });
   });
 
@@ -172,7 +196,11 @@ describe.skipIf(!dbTestEnabled)('durable runtime claim', () => {
         claim: { ...input.claim, requestHash: '0'.repeat(64) },
       }),
     ).toEqual({ kind: 'denied', reason: 'request_hash_mismatch' });
-    expect(await fixture.db.actionClaim.count()).toBe(0);
-    expect(await fixture.db.auditEntry.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
+    expect(
+      (await fixture.db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
   });
 });

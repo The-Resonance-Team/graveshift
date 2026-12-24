@@ -75,6 +75,11 @@
     "apps/console/src/themes/**",
     "apps/console/themes/graveshift/**",
     // Immutable security-audit evidence; recorded harnesses are not source under lint.
-    "reports/security-audit/**"
+    "reports/security-audit/**",
+    // Prisma 8 synced skills, emitted contract artifacts and generated migration graph.
+    ".agents/skills/**",
+    "apps/api/src/prisma/contract.json",
+    "apps/api/src/prisma/contract.d.ts",
+    "apps/api/migrations/**"
   ]
 }

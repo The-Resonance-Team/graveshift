@@ -1,4 +1,3 @@
-import { Prisma } from '@prisma/client';
 import { describe, expect, spyOn, test } from 'bun:test';
 import { subHours, subMinutes } from 'date-fns';
 
@@ -35,63 +34,73 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item publication counter', () => 
       workItemId: 'work-1',
       agent: 'fixture',
       trigger: 'fix_now' as const,
-      params: {},
+      params: {} as never,
       createdAt: old,
       updatedAt: recent,
     };
-    await fixture.db.fixAttempt.createMany({
-      data: [
-        { ...base, id: 'intent', commandId: 'intent', state: 'publishing', publication: intent },
-        {
-          ...base,
-          id: 'uncertain',
-          commandId: 'uncertain',
-          state: 'uncertain',
-          publication: intent,
-        },
-        { ...base, id: 'completed', commandId: 'completed', state: 'completed', publication: pr },
-        {
-          ...base,
-          id: 'failed-with-pr',
-          commandId: 'failed-with-pr',
-          state: 'failed',
-          publication: pr,
-        },
-        {
-          ...base,
-          id: 'other-service',
-          commandId: 'other-service',
-          workItemId: 'work-2',
-          state: 'publishing',
-          publication: intent,
-        },
-        {
-          ...base,
-          id: 'old-publication',
-          commandId: 'old-publication',
-          state: 'completed',
-          publication: pr,
-          updatedAt: old,
-        },
-        { ...base, id: 'no-publication', commandId: 'no-publication', state: 'claimed' },
-        {
-          ...base,
-          id: 'json-null',
-          commandId: 'json-null',
-          state: 'failed',
-          publication: Prisma.JsonNull,
-        },
-        {
-          ...base,
-          id: 'foreign',
-          commandId: 'foreign',
-          projectId: 'project-2',
-          workItemId: 'foreign-work',
-          state: 'publishing',
-          publication: intent,
-        },
-      ],
-    });
+    await fixture.db.orm.public.FixAttempt.createAll([
+      {
+        ...base,
+        id: 'intent',
+        commandId: 'intent',
+        state: 'publishing',
+        publication: intent as never,
+      },
+      {
+        ...base,
+        id: 'uncertain',
+        commandId: 'uncertain',
+        state: 'uncertain',
+        publication: intent as never,
+      },
+      {
+        ...base,
+        id: 'completed',
+        commandId: 'completed',
+        state: 'completed',
+        publication: pr as never,
+      },
+      {
+        ...base,
+        id: 'failed-with-pr',
+        commandId: 'failed-with-pr',
+        state: 'failed',
+        publication: pr as never,
+      },
+      {
+        ...base,
+        id: 'other-service',
+        commandId: 'other-service',
+        workItemId: 'work-2',
+        state: 'publishing',
+        publication: intent as never,
+      },
+      {
+        ...base,
+        id: 'old-publication',
+        commandId: 'old-publication',
+        state: 'completed',
+        publication: pr as never,
+        updatedAt: old,
+      },
+      { ...base, id: 'no-publication', commandId: 'no-publication', state: 'claimed' },
+      {
+        ...base,
+        id: 'json-null',
+        commandId: 'json-null',
+        state: 'failed',
+        publication: null,
+      },
+      {
+        ...base,
+        id: 'foreign',
+        commandId: 'foreign',
+        projectId: 'project-2',
+        workItemId: 'foreign-work',
+        state: 'publishing',
+        publication: intent as never,
+      },
+    ]);
     expect(await fixture.repo.publicationCount('project-1')).toBe(5);
     const foreign = new WorkItemRepo(
       fixture.db,

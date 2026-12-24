@@ -82,9 +82,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-bun
-      - name: Validate Prisma schema
-        run: bun run --filter @graveshift/api prisma:validate
-      - name: Check migration drift
+      - name: Check Prisma 8 contract artifacts are current
+        working-directory: apps/api
+        run: |
+          bun x --bun --no-install prisma contract emit
+          cd ../..
+          git diff --exit-code apps/api/src/prisma/contract.json apps/api/src/prisma/contract.d.ts
+      - name: Check migration graph
+        working-directory: apps/api
+        run: bun x --bun --no-install prisma migration graph --ascii
+      - name: Check contract drift
         run: bun run migrate:drift:check
       - name: Check MCP client drift
         run: bun run mcp:drift:check

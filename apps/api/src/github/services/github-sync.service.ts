@@ -1,6 +1,6 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '@prisma/client';
+import type { TransactionClient } from '../../prisma/types';
 import type { Diagnosis, WorkItem } from '@graveshift/core';
 
 import type { RootEnv } from '../../config/env.schema';
@@ -40,14 +40,14 @@ export class GithubSyncService implements OnModuleInit, OnModuleDestroy {
   }
 
   ensureInTx(
-    tx: Prisma.TransactionClient,
+    tx: TransactionClient,
     input: { projectId: string; item: WorkItem; diagnosis: Diagnosis },
   ): Promise<void> {
     return this.repo.ensureInTx(tx, input);
   }
 
   recordPrInTx(
-    tx: Prisma.TransactionClient,
+    tx: TransactionClient,
     projectId: string,
     workItemId: string,
     pr: Parameters<GithubSyncRepo['recordPrInTx']>[3],

@@ -29,13 +29,11 @@ export async function setupFlow(config: FlowSetup = {}) {
     options,
     calls: spy.calls,
     async seedIn(projectId: string, id: string) {
-      await db.workItem.create({
-        data: {
-          ...workItemData(projectId, id),
-          assignee: 'needs_agent_Assigned Agent',
-          service: 'checkout',
-          diagnosis: context().diagnosis,
-        },
+      await db.orm.public.WorkItem.create({
+        ...workItemData(projectId, id),
+        assignee: 'needs_agent_Assigned Agent',
+        service: 'checkout',
+        diagnosis: context().diagnosis as never,
       });
     },
     commands: (extra: Partial<WorkFlowOptions> = {}) =>

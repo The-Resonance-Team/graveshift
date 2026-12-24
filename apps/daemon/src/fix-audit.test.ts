@@ -35,7 +35,9 @@ describe.skipIf(!dbTestEnabled)('fix audit scope', () => {
     expect(result).toMatchObject({ ok: false, failure: 'audit_failed' });
     expect(flow.platform.models).toEqual([]);
     expect(flow.platform.recording.writes).toEqual([]);
-    expect(await flow.db.auditEntry.findMany({ where: { type: 'model.call' } })).toEqual([]);
+    expect(await flow.db.orm.public.AuditEntry.where({ eventType: 'model.call' }).all()).toEqual(
+      [],
+    );
     expect(currentAuditScope()).toBeUndefined();
   });
 

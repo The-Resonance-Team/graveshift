@@ -1,0 +1,9 @@
+import type { db } from './db';
+import type { Models } from './contract.d.js';
+
+export type PrismaDb = typeof db;
+export type TransactionClient = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Queryable = PrismaDb | TransactionClient;
+export type JsonValue = unknown;
+
+export { type Models };

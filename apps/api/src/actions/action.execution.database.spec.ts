@@ -52,7 +52,9 @@ describe.skipIf(!dbTestEnabled)('runtime executor with durable API claims', () =
       });
       expect(first.calls).toEqual(['k8s:fixture/api']);
       expect(restarted.calls).toEqual([]);
-      expect(await fixture.db.actionClaim.count()).toBe(1);
+      expect(
+        (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(1);
     } finally {
       await client.onModuleDestroy();
     }
@@ -74,7 +76,7 @@ describe.skipIf(!dbTestEnabled)('runtime executor with durable API claims', () =
       });
       expect(first.calls).toEqual(['k8s:fixture/api']);
       expect(restarted.calls).toEqual([]);
-      expect((await fixture.db.actionClaim.findFirstOrThrow()).state).toBe('admitted');
+      expect((await fixture.db.orm.public.ActionClaim.firstOrThrow()).state).toBe('admitted');
     } finally {
       await client.onModuleDestroy();
     }
@@ -94,7 +96,9 @@ describe.skipIf(!dbTestEnabled)('runtime executor with durable API claims', () =
       expect(results.filter((result) => result.status === 'executed')).toHaveLength(1);
       expect(results.some((result) => result.reason === 'policy_rate_limited')).toBe(true);
       expect([...first.calls, ...second.calls]).toEqual(['k8s:fixture/api']);
-      expect(await fixture.db.actionClaim.count()).toBe(1);
+      expect(
+        (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(1);
       expect(await fixture.audit.verifyChain('project-1')).toEqual({ ok: true, length: 3 });
     } finally {
       await client.onModuleDestroy();

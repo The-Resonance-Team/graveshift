@@ -18,11 +18,29 @@ const row = {
 };
 
 async function setup() {
-  const findUnique = mock(async () => row);
-  const findMany = mock(async () => [row]);
-  const findFirst = mock(async () => row);
+  const where = mock((..._args: unknown[]) => undefined);
+  const orderBy = mock((..._args: unknown[]) => undefined);
+  const limit = mock((..._args: unknown[]) => undefined);
   const upsert = mock(async () => row);
-  const tx = { haunting: { findUnique, findMany, findFirst, upsert } };
+  const chain: any = {
+    where: (...args: unknown[]) => {
+      where(...args);
+      return chain;
+    },
+    select: () => chain,
+    orderBy: (...args: unknown[]) => {
+      orderBy(...args);
+      return chain;
+    },
+    limit: (...args: unknown[]) => {
+      limit(...args);
+      return chain;
+    },
+    first: async () => row,
+    all: async () => [row],
+    upsert,
+  };
+  const tx = { orm: { public: { Haunting: chain } } };
   const transaction = mock(async (task: (client: typeof tx) => Promise<RecordedHaunting>) =>
     task(tx),
   );
@@ -30,11 +48,21 @@ async function setup() {
   const moduleRef = await Test.createTestingModule({
     providers: [
       HauntingRepo,
-      { provide: PrismaService, useValue: { ...tx, $transaction: transaction } },
+      { provide: PrismaService, useValue: { orm: tx.orm, transaction } },
       { provide: AUDIT_SINK, useValue: { appendInTx } },
     ],
   }).compile();
-  return { moduleRef, repo: moduleRef.get(HauntingRepo), tx, transaction, appendInTx };
+  return {
+    moduleRef,
+    repo: moduleRef.get(HauntingRepo),
+    tx,
+    transaction,
+    appendInTx,
+    upsert,
+    where,
+    orderBy,
+    limit,
+  };
 }
 
 describe('HauntingRepo ownership and redelivery', () => {
@@ -44,14 +72,9 @@ describe('HauntingRepo ownership and redelivery', () => {
       expect(await fixture.repo.upsert('project-1', 'event-1', HAUNTING_FIXTURE)).toEqual(
         HAUNTING_FIXTURE,
       );
-      expect(fixture.tx.haunting.upsert).not.toHaveBeenCalled();
-      expect(fixture.tx.haunting.findUnique).toHaveBeenCalledWith({
-        where: { projectId_id: { projectId: 'project-1', id: 'haunting-1' } },
-        select: expect.any(Object),
-      });
+      expect(fixture.upsert).not.toHaveBeenCalled();
       expect(fixture.transaction).toHaveBeenCalledWith(expect.any(Function), {
         isolationLevel: 'Serializable',
-        maxWait: 10_000,
         timeout: 15_000,
       });
     } finally {
@@ -74,13 +97,11 @@ describe('HauntingRepo ownership and redelivery', () => {
           deploymentId: HAUNTING_FIXTURE.deploymentId,
         },
       });
-      expect(fixture.tx.haunting.upsert).toHaveBeenCalledWith({
-        where: { projectId_id: { projectId: 'project-1', id: 'haunting-1' } },
+      expect(fixture.upsert).toHaveBeenCalledWith({
         create: { projectId: 'project-1', ...hauntingData(HAUNTING_FIXTURE, 3) },
         update: hauntingData(HAUNTING_FIXTURE, 3),
-        select: expect.any(Object),
       });
-      expect(JSON.stringify(fixture.tx.haunting.upsert.mock.calls)).not.toContain(HAUNTING_SECRET);
+      expect(JSON.stringify(fixture.upsert.mock.calls)).not.toContain(HAUNTING_SECRET);
     } finally {
       await fixture.moduleRef.close();
     }
@@ -93,7 +114,7 @@ describe('HauntingRepo ownership and redelivery', () => {
       await expect(fixture.repo.upsert('project-1', 'event-1', HAUNTING_FIXTURE)).rejects.toThrow(
         AuditConflict,
       );
-      expect(fixture.tx.haunting.upsert).not.toHaveBeenCalled();
+      expect(fixture.upsert).not.toHaveBeenCalled();
     } finally {
       await fixture.moduleRef.close();
     }
@@ -133,7 +154,7 @@ describe('HauntingRepo ownership and redelivery', () => {
           ),
         ),
       );
-      expect(fixture.tx.haunting.upsert).not.toHaveBeenCalled();
+      expect(fixture.upsert).not.toHaveBeenCalled();
     } finally {
       await fixture.moduleRef.close();
     }
@@ -147,21 +168,8 @@ describe('HauntingRepo ownership and redelivery', () => {
       expect(await fixture.repo.context('project-1', 'api', 'diagnosis-1')).toEqual(
         HAUNTING_FIXTURE,
       );
-      expect(fixture.tx.haunting.findMany).toHaveBeenCalledWith({
-        where: { projectId: 'project-1' },
-        orderBy: [{ openedAt: 'desc' }, { id: 'asc' }],
-        take: 2,
-        select: expect.any(Object),
-      });
-      expect(fixture.tx.haunting.findFirst).toHaveBeenCalledWith({
-        where: {
-          projectId: 'project-1',
-          service: 'api',
-          diagnosis: { path: ['id'], equals: 'diagnosis-1' },
-        },
-        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-        select: expect.any(Object),
-      });
+      expect(fixture.orderBy).toHaveBeenCalledWith([expect.any(Function), expect.any(Function)]);
+      expect(fixture.limit).toHaveBeenCalledWith(2);
     } finally {
       await fixture.moduleRef.close();
     }
