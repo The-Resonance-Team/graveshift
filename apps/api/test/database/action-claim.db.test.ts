@@ -3,7 +3,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { AuditRepo } from '../../src/audit/audit.repo';
 import { inAuditTransaction } from '../../src/audit/audit.transaction';
 import type { PrismaService } from '../../src/infra/prisma.service';
-import { isUniqueViolation, requireRow } from '../../src/prisma/errors';
 import { databaseNow } from '../../src/prisma/raw';
 import { dbTestEnabled, modelCounts, openTestDatabase, resetDatabase } from './fixtures';
 
@@ -42,13 +41,12 @@ describe.skipIf(!dbTestEnabled)('Postgres durable ActionClaim foundation', () =>
     db = await openTestDatabase();
     const where = { projectId: original.projectId, tokenId: original.tokenId };
     expect(await db.orm.public.ActionClaim.where(where).first()).toEqual(original);
-    const completed = requireRow(
-      await db.orm.public.ActionClaim.where(where).updateFirst({
-        state: 'completed',
-        completedAt: original.admittedAt,
-        result: { status: 'executed' } as never,
-      }),
-    );
+    const completed = await db.orm.public.ActionClaim.where(where).updateFirst({
+      state: 'completed',
+      completedAt: original.admittedAt,
+      result: { status: 'executed' } as never,
+    });
+    if (completed === null) throw new Error();
     await db.onModuleDestroy();
     db = await openTestDatabase();
     const restored = await db.orm.public.ActionClaim.where(where).firstOrThrow();
@@ -64,7 +62,14 @@ describe.skipIf(!dbTestEnabled)('Postgres durable ActionClaim foundation', () =>
     ]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     const rejected = results.find((result) => result.status === 'rejected');
-    expect(rejected?.status === 'rejected' ? isUniqueViolation(rejected.reason) : false).toBe(true);
+    expect(
+      rejected?.status === 'rejected'
+        ? typeof rejected.reason === 'object' &&
+            rejected.reason !== null &&
+            'sqlState' in rejected.reason &&
+            rejected.reason.sqlState === '23505'
+        : false,
+    ).toBe(true);
     expect(await db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).toEqual({
       total: 1,
     });

@@ -13,7 +13,8 @@ import {
   type WorkCaller,
   type WorkSnapshot,
 } from '@graveshift/work';
-import type { TransactionClient } from '../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 
 import type { AuditSink } from '../audit/audit.sink';
 import { assertWorker, publicationOwner, requireLiveLease } from './work-item.lease';
@@ -22,7 +23,7 @@ import { recordResult, requireCommand } from './work-item.receipts';
 import { activeAttempt, fenceAttempt, fenceWork, loadWork } from './work-item.state';
 
 export async function beginPublication(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   caller: WorkCaller,
   id: string,
@@ -60,7 +61,7 @@ export async function beginPublication(
 }
 
 export async function recordPublication(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   input: RecordPublication,
@@ -102,7 +103,7 @@ export async function recordPublication(
 }
 
 export async function finishAttempt(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   caller: WorkCaller,
   id: string,

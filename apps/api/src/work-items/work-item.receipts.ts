@@ -6,12 +6,13 @@ import {
   type WorkCaller,
 } from '@graveshift/work';
 
-import type { TransactionClient } from '../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 import { commandReceipt } from './work-item.state';
 import { WORK_COMMAND_SELECT } from './work-item.select';
 
 export async function requireCommand(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   attempt: FixAttempt,
@@ -23,7 +24,7 @@ export async function requireCommand(
 }
 
 export async function recordResult(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   result: FixResult,

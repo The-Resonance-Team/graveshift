@@ -1,8 +1,9 @@
-import type { Queryable, TransactionClient } from '../../prisma/types';
+import type { PostgresClient, PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../../prisma/contract.d.js';
 
 /** Atomically append a Project id to a daemon grant's project list. */
 export async function appendGrantProject(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   grantName: string,
   projectId: string,
 ): Promise<void> {
@@ -18,7 +19,9 @@ export async function appendGrantProject(
 }
 
 /** Allocate the next numeric Project id from the database sequence. */
-export async function nextProjectId(db: Queryable): Promise<string> {
+export async function nextProjectId(
+  db: PostgresClient<Contract> | PostgresTransactionContext<Contract>,
+): Promise<string> {
   const rows = await db.query(
     db.raw.sql`SELECT nextval('project_numeric_id_seq')::text AS id`
       .returnsRow({ id: 'pg/text@1' })

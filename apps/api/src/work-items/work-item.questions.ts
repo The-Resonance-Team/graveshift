@@ -8,7 +8,8 @@ import {
   type SaveQuestion,
   type WorkCaller,
 } from '@graveshift/work';
-import type { TransactionClient } from '../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 
 import type { AuditSink } from '../audit/audit.sink';
 import { newLease, requireLiveLease } from './work-item.lease';
@@ -26,7 +27,7 @@ import {
 } from './work-item.state';
 
 export async function saveQuestion(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   agents: WorkAgents,
   caller: WorkCaller,
@@ -108,7 +109,7 @@ export async function saveQuestion(
 }
 
 export async function applyAnswer(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   agents: WorkAgents,
   caller: WorkCaller,

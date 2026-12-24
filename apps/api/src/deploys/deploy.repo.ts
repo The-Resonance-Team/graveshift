@@ -6,7 +6,9 @@ import { optionalFilters } from '@prisma/orm-postgres/orm-client';
 import { inAuditTransaction } from '../audit/audit.transaction';
 import { AUDIT_SINK, type AuditSink } from '../audit/audit.sink';
 import { PrismaService } from '../infra/prisma.service';
-import type { Deploy as DeployRow } from '../prisma/models';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
+import type { Models } from '../prisma/contract.d.js';
+type DeployRow = Scalars<Models.public_Deploy>;
 import { AppendOnlyDeployError, type DeployRecord } from './deploy.types';
 
 const toRecord = (row: DeployRow): DeployRecord => ({

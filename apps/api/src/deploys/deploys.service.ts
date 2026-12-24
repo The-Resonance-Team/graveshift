@@ -6,7 +6,6 @@ import type {
   DeploymentListQueryDto,
   DeploymentParamsDto,
 } from './dto/create-deploy.dto';
-import { isUniqueViolation } from '../prisma/errors';
 import { DeployRepo } from './deploy.repo';
 import {
   assertProjectBound,
@@ -57,7 +56,14 @@ export class DeploysService {
       return { record, created: true };
     } catch (error) {
       // A concurrent redeploy can win the unique key between the lookup and the insert.
-      if (!isUniqueViolation(error)) {
+      if (
+        !(
+          typeof error === 'object' &&
+          error !== null &&
+          'sqlState' in error &&
+          error.sqlState === '23505'
+        )
+      ) {
         throw error;
       }
       const winner = await this.repo.findByDeployment(projectId, dto.deploymentId, dto.environment);

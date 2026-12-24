@@ -1,6 +1,7 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { TransactionClient } from '../../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../../prisma/contract.d.js';
 import type { Diagnosis, WorkItem } from '@graveshift/core';
 
 import type { RootEnv } from '../../config/env.schema';
@@ -40,14 +41,14 @@ export class GithubSyncService implements OnModuleInit, OnModuleDestroy {
   }
 
   ensureInTx(
-    tx: TransactionClient,
+    tx: PostgresTransactionContext<Contract>,
     input: { projectId: string; item: WorkItem; diagnosis: Diagnosis },
   ): Promise<void> {
     return this.repo.ensureInTx(tx, input);
   }
 
   recordPrInTx(
-    tx: TransactionClient,
+    tx: PostgresTransactionContext<Contract>,
     projectId: string,
     workItemId: string,
     pr: Parameters<GithubSyncRepo['recordPrInTx']>[3],

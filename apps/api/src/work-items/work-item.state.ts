@@ -14,8 +14,8 @@ import type {
   WhereCallbackResult,
 } from '@prisma/orm-postgres/orm-client';
 
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
 import type { Contract } from '../prisma/contract.d.js';
-import type { TransactionClient } from '../prisma/types';
 import { requestHash, toSnapshot } from './work-item.mapper';
 import {
   FIX_ATTEMPT_SELECT,
@@ -31,7 +31,7 @@ export type AttemptCondition = (
 ) => WhereCallbackResult<Contract>;
 
 export async function loadWork(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   ref: CanonicalWorkRef,
 ): Promise<WorkSnapshot> {
   const row = await tx.orm.public.WorkItem.where(ref)
@@ -52,7 +52,7 @@ export async function loadWork(
 }
 
 export async function commandReceipt(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   request?: WorkRequest,
@@ -79,7 +79,7 @@ export function recordedOutcome(row: CommandRow): WorkOutcome | null {
 }
 
 export async function createReceipt(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   request: WorkRequest,
@@ -129,7 +129,7 @@ export function activeAttempt(
 }
 
 export async function fenceWork(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   snapshot: WorkSnapshot,
@@ -149,7 +149,7 @@ export async function fenceWork(
 }
 
 export async function fenceAttempt(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   attempt: FixAttempt,
   data: FixAttemptPatch,

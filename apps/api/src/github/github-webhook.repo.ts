@@ -3,7 +3,8 @@ import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { AUDIT_SINK, type AuditSink } from '../audit/audit.sink';
 import { inAuditTransaction } from '../audit/audit.transaction';
 import { PrismaService } from '../infra/prisma.service';
-import type { TransactionClient } from '../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 import type { GithubWebhookPayloadDto } from './dto/github-webhook.dto';
 
 const each = async <Row>(
@@ -60,7 +61,7 @@ export class GithubWebhookRepo {
     });
   }
 
-  private async apply(tx: TransactionClient, input: GithubWebhookInput) {
+  private async apply(tx: PostgresTransactionContext<Contract>, input: GithubWebhookInput) {
     if (input.event === 'issues') {
       const repo = input.payload.repository;
       const issue = input.payload.issue;
@@ -147,7 +148,7 @@ export class GithubWebhookRepo {
   }
 
   private async auditRemoval(
-    tx: TransactionClient,
+    tx: PostgresTransactionContext<Contract>,
     deliveryId: string,
     installationId: string,
     githubId: string,

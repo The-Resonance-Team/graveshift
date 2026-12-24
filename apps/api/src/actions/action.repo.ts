@@ -8,7 +8,8 @@ import * as config from '../config/boot.config';
 import { PrismaService } from '../infra/prisma.service';
 import { ProjectGrant } from '../internal/project-grant';
 import { advisoryLock, databaseNow } from '../prisma/raw';
-import type { TransactionClient } from '../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 import { ActionProjectError } from './action.errors';
 import { ACTION_CLAIM_SELECT } from './action.select';
 import type { ClaimActionDto } from './dto/claim-action.dto';
@@ -109,7 +110,7 @@ export class ActionRepo {
 
   private async change<Result>(
     projectId: string,
-    task: (tx: TransactionClient, at: Date) => Promise<Result>,
+    task: (tx: PostgresTransactionContext<Contract>, at: Date) => Promise<Result>,
   ): Promise<Result> {
     try {
       await this.grant.assert(projectId);

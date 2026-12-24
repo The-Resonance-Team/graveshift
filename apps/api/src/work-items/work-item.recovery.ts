@@ -17,7 +17,8 @@ import { addMilliseconds } from 'date-fns';
 
 import type { AuditSink } from '../audit/audit.sink';
 import { databaseNow } from '../prisma/raw';
-import type { TransactionClient } from '../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 import { assertWorker } from './work-item.lease';
 import { workAudit } from './work-item.mapper';
 import { recordResult, requireCommand } from './work-item.receipts';
@@ -30,7 +31,7 @@ import {
 } from './work-item.state';
 
 export async function heartbeat(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   input: Heartbeat,
@@ -67,7 +68,7 @@ export async function heartbeat(
 }
 
 export async function abandon(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   caller: WorkCaller,
   id: string,
@@ -116,7 +117,7 @@ export async function abandon(
 }
 
 export async function abortPublication(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   caller: WorkCaller,
   id: string,

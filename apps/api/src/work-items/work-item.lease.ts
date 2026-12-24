@@ -2,9 +2,10 @@ import { WORK_LEASE_MS, WorkError, type FixAttempt, type WorkCaller } from '@gra
 import { addMilliseconds } from 'date-fns';
 
 import { databaseNow } from '../prisma/raw';
-import type { TransactionClient } from '../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 
-export async function newLease(tx: TransactionClient, caller: WorkCaller) {
+export async function newLease(tx: PostgresTransactionContext<Contract>, caller: WorkCaller) {
   return {
     workerId: caller.workerId ?? null,
     leaseUntil: addMilliseconds(await databaseNow(tx), WORK_LEASE_MS),
@@ -18,7 +19,7 @@ export function assertWorker(attempt: FixAttempt, caller: WorkCaller): void {
 }
 
 export async function requireLiveLease(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   attempt: FixAttempt,
   caller: WorkCaller,
 ): Promise<Date> {
@@ -32,7 +33,7 @@ export async function requireLiveLease(
 
 /** Recording a confirmed remote effect can transfer an expired publication to its recovery worker. */
 export async function publicationOwner(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   attempt: FixAttempt,
   caller: WorkCaller,
 ) {

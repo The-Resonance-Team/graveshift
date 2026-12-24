@@ -32,7 +32,8 @@ import { inAuditTransaction } from '../audit/audit.transaction';
 import { PrismaService } from '../infra/prisma.service';
 import { ProjectGrant } from '../internal/project-grant';
 import { advisoryLock } from '../prisma/raw';
-import type { TransactionClient } from '../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 import { hauntingWorkId, type HauntingWork } from './work-haunting.mapper';
 import { claimFix, saveTriage } from './work-item.admission';
 import { toWorkItem, workAudit } from './work-item.mapper';
@@ -75,7 +76,7 @@ export class WorkItemRepo {
   async createFromHaunting(
     input: FromHaunting,
     prepared: HauntingWork,
-    onCreated?: (tx: TransactionClient) => Promise<void>,
+    onCreated?: (tx: PostgresTransactionContext<Contract>) => Promise<void>,
   ): Promise<CreatedWorkResult> {
     await this.project(input.projectId);
     const id = hauntingWorkId(input.projectId, input.incidentId);
@@ -196,7 +197,7 @@ export class WorkItemRepo {
     input,
     onRecorded,
   }: WorkStateCall<RecordPublication> & {
-    onRecorded?: (tx: TransactionClient) => Promise<void>;
+    onRecorded?: (tx: PostgresTransactionContext<Contract>) => Promise<void>;
   }): Promise<WorkSnapshot> {
     const snapshot = await this.change(caller, async (tx) => {
       const saved = await recordPublication(tx, caller, id, input);
@@ -231,14 +232,17 @@ export class WorkItemRepo {
     return this.change(caller, (tx) => abortPublication(tx, this.audit, caller, id, input));
   }
 
-  private async lockCommand(tx: TransactionClient, caller: WorkCaller): Promise<void> {
+  private async lockCommand(
+    tx: PostgresTransactionContext<Contract>,
+    caller: WorkCaller,
+  ): Promise<void> {
     const owner = JSON.stringify(['work-command', caller.projectId, caller.commandId]);
     await advisoryLock(tx, owner);
   }
 
   private async change<Result>(
     caller: WorkCaller,
-    task: (tx: TransactionClient) => Promise<Result>,
+    task: (tx: PostgresTransactionContext<Contract>) => Promise<Result>,
   ): Promise<Result> {
     await this.project(caller.projectId);
     return inAuditTransaction(this.prisma, async (tx) => {

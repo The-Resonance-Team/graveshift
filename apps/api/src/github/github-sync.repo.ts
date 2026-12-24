@@ -8,9 +8,8 @@ import { inAuditTransaction } from '../audit/audit.transaction';
 import { PrismaService } from '../infra/prisma.service';
 import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
-import type { Models } from '../prisma/contract.d.js';
-import { asRow, isUniqueViolation, requireRow } from '../prisma/errors';
-import type { TransactionClient } from '../prisma/types';
+import type { Contract, Models } from '../prisma/contract.d.js';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
 import { issueBody, issueTitle, prCommentBody } from './github-issue.body';
 
 export const issueMarker = (projectId: string, workItemId: string) =>
@@ -27,10 +26,11 @@ const claimedWithRepository = <
   Row extends { repository: Scalars<Models.public_GithubRepository> | null },
 >(
   link: Row | null,
-) =>
-  link === null
-    ? undefined
-    : { ...link, repository: asRow(link.repository, 'The linked repository is missing') };
+) => {
+  if (link === null) return undefined;
+  if (link.repository === null) throw new Error('The linked repository is missing');
+  return { ...link, repository: link.repository };
+};
 
 @Injectable()
 export class GithubSyncRepo {
@@ -40,7 +40,7 @@ export class GithubSyncRepo {
   ) {}
 
   async ensureInTx(
-    tx: TransactionClient,
+    tx: PostgresTransactionContext<Contract>,
     input: { projectId: string; item: WorkItem; diagnosis: Diagnosis },
   ): Promise<void> {
     const link = await tx.orm.public.GithubServiceLink.where({
@@ -50,7 +50,8 @@ export class GithubSyncRepo {
       .include('repository')
       .first();
     if (link === null) return;
-    const repo = asRow(link.repository);
+    const repo = link.repository;
+    if (repo === null) throw new Error('Related row is missing');
     if (!repo.autoIssues || (!repo.private && !repo.publicConfirmed)) return;
     const marker = issueMarker(input.projectId, input.item.id);
     await tx.orm.public.GithubIssueLink.createAndCount(
@@ -77,7 +78,7 @@ export class GithubSyncRepo {
     service: string;
     autoIssues: boolean;
     confirmPublic: boolean;
-    authorize: (tx: TransactionClient) => Promise<boolean>;
+    authorize: (tx: PostgresTransactionContext<Contract>) => Promise<boolean>;
   }): Promise<void> {
     try {
       await inAuditTransaction(this.db, async (tx) => {
@@ -90,18 +91,17 @@ export class GithubSyncRepo {
           .include('repository')
           .first();
         if (link === null) throw new ForbiddenException('The repository is not available');
-        const repo = asRow(link.repository);
+        const repo = link.repository;
+        if (repo === null) throw new Error('Related row is missing');
         if (!repo.accessible) throw new ForbiddenException('The repository is not available');
         if (input.autoIssues && !repo.private && !input.confirmPublic)
           throw new ForbiddenException('Public repository issue creation needs confirmation');
         const publicConfirmed = repo.private ? false : repo.publicConfirmed || input.confirmPublic;
-        await requireRow(
-          tx.orm.public.GithubRepository.where({ id: repo.id }).updateFirst({
-            autoIssues: input.autoIssues,
-            publicConfirmed,
-          }),
-          'The repository is missing',
-        );
+        const required = await tx.orm.public.GithubRepository.where({ id: repo.id }).updateFirst({
+          autoIssues: input.autoIssues,
+          publicConfirmed,
+        });
+        if (required === null) throw new Error('The repository is missing');
         if (input.autoIssues)
           await tx.orm.public.GithubIssueLink.where({
             repositoryId: repo.id,
@@ -121,7 +121,12 @@ export class GithubSyncRepo {
         });
       });
     } catch (error) {
-      if (isUniqueViolation(error))
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'sqlState' in error &&
+        error.sqlState === '23505'
+      )
         throw new ConflictException('Repository settings changed concurrently');
       throw error;
     }
@@ -154,35 +159,29 @@ export class GithubSyncRepo {
   }
 
   async completeCreation(id: string, issue: { number: number; url: string }) {
-    await requireRow(
-      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
-        issueNumber: issue.number,
-        issueUrl: issue.url,
-        state: 'open',
-        creationLeaseUntil: null,
-      }),
-      'The issue link is missing',
-    );
+    const required = await this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+      issueNumber: issue.number,
+      issueUrl: issue.url,
+      state: 'open',
+      creationLeaseUntil: null,
+    });
+    if (required === null) throw new Error('The issue link is missing');
   }
 
   async releaseCreation(id: string) {
-    await requireRow(
-      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
-        state: 'pending',
-        creationLeaseUntil: null,
-      }),
-      'The issue link is missing',
-    );
+    const required = await this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+      state: 'pending',
+      creationLeaseUntil: null,
+    });
+    if (required === null) throw new Error('The issue link is missing');
   }
 
   async blockCreation(id: string) {
-    await requireRow(
-      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
-        state: 'blocked',
-        creationLeaseUntil: null,
-      }),
-      'The issue link is missing',
-    );
+    const required = await this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+      state: 'blocked',
+      creationLeaseUntil: null,
+    });
+    if (required === null) throw new Error('The issue link is missing');
   }
 
   async setDesiredState(projectId: string, incidentId: string, state: 'open' | 'closed') {
@@ -214,29 +213,33 @@ export class GithubSyncRepo {
   }
 
   async releaseState(id: string) {
-    await requireRow(
-      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({ creationLeaseUntil: null }),
-      'The issue link is missing',
-    );
+    const required = await this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+      creationLeaseUntil: null,
+    });
+    if (required === null) throw new Error('The issue link is missing');
   }
 
   async completeState(id: string, state: 'open' | 'closed') {
-    await requireRow(
-      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
-        state,
-        desiredState: null,
-        creationLeaseUntil: null,
-      }),
-      'The issue link is missing',
-    );
+    const required = await this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+      state,
+      desiredState: null,
+      creationLeaseUntil: null,
+    });
+    if (required === null) throw new Error('The issue link is missing');
   }
 
-  async recordPrInTx(tx: TransactionClient, projectId: string, workItemId: string, pr: PrRef) {
+  async recordPrInTx(
+    tx: PostgresTransactionContext<Contract>,
+    projectId: string,
+    workItemId: string,
+    pr: PrRef,
+  ) {
     const link = await tx.orm.public.GithubIssueLink.where({ projectId, workItemId })
       .include('repository')
       .first();
     if (link === null) return;
-    const repository = asRow(link.repository);
+    const repository = link.repository;
+    if (repository === null) throw new Error('Related row is missing');
     if (repository.fullName.toLowerCase() !== pr.repo.toLowerCase() || !repository.accessible)
       throw new ConflictException('The pull request repository does not match the issue link');
     const marker = prMarker(projectId, workItemId, pr.number);
@@ -244,14 +247,12 @@ export class GithubSyncRepo {
       throw new ConflictException('The pull request URL is invalid');
     if (link.prNumber !== null && link.prNumber !== pr.number)
       throw new ConflictException('A different pull request is already linked');
-    await requireRow(
-      tx.orm.public.GithubIssueLink.where({ id: link.id }).updateFirst({
-        prNumber: pr.number,
-        prUrl: pr.url,
-        prCommentLeaseUntil: null,
-      }),
-      'The issue link is missing',
-    );
+    const required = await tx.orm.public.GithubIssueLink.where({ id: link.id }).updateFirst({
+      prNumber: pr.number,
+      prUrl: pr.url,
+      prCommentLeaseUntil: null,
+    });
+    if (required === null) throw new Error('The issue link is missing');
   }
 
   async claimComment(now = new Date()) {
@@ -280,19 +281,17 @@ export class GithubSyncRepo {
   }
 
   async completeComment(id: string) {
-    await requireRow(
-      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
-        prCommentedAt: new Date(),
-        prCommentLeaseUntil: null,
-      }),
-      'The issue link is missing',
-    );
+    const required = await this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+      prCommentedAt: new Date(),
+      prCommentLeaseUntil: null,
+    });
+    if (required === null) throw new Error('The issue link is missing');
   }
 
   async releaseComment(id: string) {
-    await requireRow(
-      this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({ prCommentLeaseUntil: null }),
-      'The issue link is missing',
-    );
+    const required = await this.db.orm.public.GithubIssueLink.where({ id }).updateFirst({
+      prCommentLeaseUntil: null,
+    });
+    if (required === null) throw new Error('The issue link is missing');
   }
 }

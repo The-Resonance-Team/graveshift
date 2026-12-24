@@ -3,7 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { verifyEntries } from '@graveshift/core';
 
 import { AuditRepo } from '../../src/audit/audit.repo';
-import type { Queryable } from '../../src/prisma/types';
+import type { PostgresClient, PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../../src/prisma/contract.d.js';
 import type { PrismaService } from '../../src/infra/prisma.service';
 import { dbTestEnabled, openTestDatabase, resetDatabase } from './fixtures';
 
@@ -11,7 +12,10 @@ const draft = { key: 'producer:1', actor: 'fixture', type: 'test.event', payload
 let db: PrismaService;
 let audit: AuditRepo;
 
-function rawExec(q: Queryable, sql: string): Promise<unknown> {
+function rawExec(
+  q: PostgresClient<Contract> | PostgresTransactionContext<Contract>,
+  sql: string,
+): Promise<unknown> {
   return q.execute(
     q.raw
       .sql([sql] as unknown as TemplateStringsArray)

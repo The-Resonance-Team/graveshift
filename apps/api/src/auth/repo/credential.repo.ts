@@ -3,10 +3,11 @@ import { or } from '@prisma/orm-postgres/orm-client';
 
 import { AUDIT_SINK, type AuditSink } from '../../audit/audit.sink';
 import { PrismaService } from '../../infra/prisma.service';
-import { isUniqueViolation } from '../../prisma/errors';
-import type { Credential as CredentialRow } from '../../prisma/models';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
+import type { Models, Contract } from '../../prisma/contract.d.js';
+type CredentialRow = Scalars<Models.public_Credential>;
 import { advisoryLock } from '../../prisma/raw';
-import type { TransactionClient } from '../../prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
 import type { CredentialRecord, Principal } from '../auth.types';
 
 export const MAX_ACTIVE_CREDENTIALS = 10;
@@ -65,7 +66,7 @@ function credentialData(record: CredentialRecord) {
 }
 
 async function lockCredentialWrites(
-  tx: TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   projectId: string,
   clientId: string,
 ): Promise<void> {
@@ -113,7 +114,13 @@ export class PrismaCredentialRepo extends CredentialRepo {
       try {
         await tx.orm.public.Credential.create(credentialData(record));
       } catch (error) {
-        if (isUniqueViolation(error)) throw new CredentialConflictError();
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'sqlState' in error &&
+          error.sqlState === '23505'
+        )
+          throw new CredentialConflictError();
         throw error;
       }
       await this.audit.appendInTx(tx, record.projectId, {

@@ -3,7 +3,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { AuditRepo } from '../../src/audit/audit.repo';
 import { inAuditTransaction } from '../../src/audit/audit.transaction';
 import type { PrismaService } from '../../src/infra/prisma.service';
-import { requireRow } from '../../src/prisma/errors';
 import {
   FIXTURE_AT,
   dbTestEnabled,
@@ -43,12 +42,13 @@ describe.skipIf(!dbTestEnabled)('Postgres FixAttempt schema foundation', () => {
     });
     expect(created.version).toBe(0);
     expect(created.createdAt.toISOString()).toBe('2026-11-21T00:00:00.000Z');
-    const updated = requireRow(
-      await db.orm.public.FixAttempt.where({ id: 'attempt-1' }).updateFirst((m, { fns }) => ({
+    const updated = await db.orm.public.FixAttempt.where({ id: 'attempt-1' }).updateFirst(
+      (m, { fns }) => ({
         state: 'uncertain',
         version: fns.raw`${m.version} + 1`.returns('pg/int4@1'),
-      })),
+      }),
     );
+    if (updated === null) throw new Error();
     const fresh = await openTestDatabase();
     try {
       expect(await fresh.orm.public.FixAttempt.where({ id: 'attempt-1' }).first()).toEqual(updated);

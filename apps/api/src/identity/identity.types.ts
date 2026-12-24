@@ -1,5 +1,7 @@
-import type { TransactionClient } from '../prisma/types';
-import type { MembershipRole } from '../prisma/enums';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
+import type { db } from '../prisma/db';
+type MembershipRole = typeof db.nativeEnums.public.MembershipRole.Value;
 
 export const IDENTITY_REPO = Symbol('IDENTITY_REPO');
 export const ACCOUNT_AUTH = Symbol('ACCOUNT_AUTH');
@@ -81,7 +83,11 @@ export interface AccountPrincipal {
 /** Account, Organization, Membership, Project and stored grants in one seam. */
 export interface IdentityRepo {
   /** Lock the Account, Membership and Project until a tenant-owned transaction commits. */
-  lockMemberProject(tx: TransactionClient, accountId: string, projectId: string): Promise<boolean>;
+  lockMemberProject(
+    tx: PostgresTransactionContext<Contract>,
+    accountId: string,
+    projectId: string,
+  ): Promise<boolean>;
   countAccounts(): Promise<number>;
   /** Seeds the root Account, Organization, owner Membership and grant atomically. */
   bootstrapRoot(input: {

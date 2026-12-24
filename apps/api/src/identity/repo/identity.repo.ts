@@ -2,9 +2,10 @@ import { appendGrantProject, nextProjectId } from './identity.raw';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 
-import { requireRow } from '../../prisma/errors';
-import type { MembershipRole } from '../../prisma/enums';
-import type { TransactionClient } from '../../prisma/types';
+import type { db } from '../../prisma/db';
+type MembershipRole = typeof db.nativeEnums.public.MembershipRole.Value;
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../../prisma/contract.d.js';
 import { PrismaService } from '../../infra/prisma.service';
 import {
   mapConflict,
@@ -31,7 +32,7 @@ export class PrismaIdentityRepo implements IdentityRepo {
   constructor(private readonly db: PrismaService) {}
 
   async lockMemberProject(
-    tx: TransactionClient,
+    tx: PostgresTransactionContext<Contract>,
     accountId: string,
     projectId: string,
   ): Promise<boolean> {
@@ -126,13 +127,13 @@ export class PrismaIdentityRepo implements IdentityRepo {
   }
 
   async setPassword(id: string, passwordHash: string): Promise<void> {
-    await requireRow(
-      await this.db.orm.public.Account.where({ id }).updateFirst({
+    {
+      const required = await this.db.orm.public.Account.where({ id }).updateFirst({
         passwordHash,
         mustChangePassword: false,
-      }),
-      'Account not found',
-    );
+      });
+      if (required === null) throw new Error('Account not found');
+    }
   }
 
   async findOrganizationBySlug(slug: string): Promise<OrganizationRecord | undefined> {

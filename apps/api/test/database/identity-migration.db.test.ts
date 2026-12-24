@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { PrismaIdentityRepo } from '../../src/identity/repo/identity.repo';
 import type { PrismaService } from '../../src/infra/prisma.service';
-import type { Queryable } from '../../src/prisma/types';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../../src/prisma/contract.d.js';
+import type { db } from '../../src/prisma/db';
 import { ProjectGrant } from '../../src/internal/project-grant';
 import { dbTestEnabled, openTestDatabase, resetDatabase } from './fixtures';
 
@@ -21,7 +23,10 @@ const PROJECT_TABLES = [
   'credentials',
 ] as const;
 
-function execRaw(q: Queryable, statement: string): Promise<unknown> {
+function execRaw(
+  q: typeof db | PostgresTransactionContext<Contract>,
+  statement: string,
+): Promise<unknown> {
   return q.execute(
     q.raw
       .sql([statement] as unknown as TemplateStringsArray)
@@ -31,7 +36,7 @@ function execRaw(q: Queryable, statement: string): Promise<unknown> {
 }
 
 function queryRaw<Row extends Record<string, unknown>>(
-  q: Queryable,
+  q: typeof db | PostgresTransactionContext<Contract>,
   statement: string,
   columns: Record<string, string>,
 ): Promise<Row[]> {

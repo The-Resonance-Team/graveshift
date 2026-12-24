@@ -1,4 +1,5 @@
-import type { Queryable } from '../prisma/types';
+import type { PostgresClient, PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 import { z } from 'zod';
 
 import { AuditCountersUnavailable } from './audit.errors';
@@ -17,7 +18,12 @@ const usageRow = z.strictObject({
 });
 const spend = z.number().nonnegative().finite();
 
-export function usageQuery(db: Queryable, projectId: string, service: string, incidentId: string) {
+export function usageQuery(
+  db: PostgresClient<Contract> | PostgresTransactionContext<Contract>,
+  projectId: string,
+  service: string,
+  incidentId: string,
+) {
   return db.raw.sql`
     WITH clock AS (
       SELECT statement_timestamp() AT TIME ZONE 'UTC' AS now

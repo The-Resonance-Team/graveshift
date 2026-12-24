@@ -10,7 +10,6 @@ import { GithubRepo } from '../../src/github/github.repo';
 import { GithubConnectService } from '../../src/github/services/github-connect.service';
 import { PrismaIdentityRepo } from '../../src/identity/repo/identity.repo';
 import type { PrismaService } from '../../src/infra/prisma.service';
-import { asRow } from '../../src/prisma/errors';
 import { TEST_ROOT_ENV } from '../fakes/auth-test-config';
 import { countRows, dbTestEnabled, openTestDatabase, resetDatabase } from './fixtures';
 
@@ -137,8 +136,8 @@ describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
     const link = await db.orm.public.GithubServiceLink.where({ projectId: '1001', service: 'api' })
       .include('repository')
       .firstOrThrow();
-    expect(asRow(link.repository).accessible).toBe(false);
-    expect(String(asRow(link.repository).githubId)).toBe(repo.githubId);
+    expect(link.repository!.accessible).toBe(false);
+    expect(String(link.repository!.githubId)).toBe(repo.githubId);
   });
   test('authorization state is Project-bound, replaceable and consumed at most once', async () => {
     const account = await createAccount('github-state@example.test');

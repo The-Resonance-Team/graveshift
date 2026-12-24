@@ -4,9 +4,8 @@ import { redact } from '@graveshift/redactor';
 import { AUDIT_SINK, type AuditSink } from '../audit/audit.sink';
 import { inAuditTransaction } from '../audit/audit.transaction';
 import { PrismaService } from '../infra/prisma.service';
-import type { Models } from '../prisma/contract.d.js';
-import { asRow, isUniqueViolation } from '../prisma/errors';
-import type { TransactionClient } from '../prisma/types';
+import type { Contract, Models } from '../prisma/contract.d.js';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
 import type { GithubVerifiedRepo } from './github-oauth';
 
 const REPOSITORY_SELECT = [
@@ -48,7 +47,10 @@ export class GithubRepo {
       .include('repository', (r) => r.select(...REPOSITORY_SELECT))
       .orderBy((m) => m.service.asc())
       .all();
-    return links.map(({ service, repository }) => ({ service, repository: asRow(repository) }));
+    return links.map(({ service, repository }) => {
+      if (repository === null) throw new Error('Related row is missing');
+      return { service, repository };
+    });
   }
 
   /** Return the Project's service mapping, including lost access, so callers fail closed. */
@@ -56,7 +58,9 @@ export class GithubRepo {
     const link = await this.db.orm.public.GithubServiceLink.where({ projectId, service })
       .include('repository', (r) => r.select(...REPOSITORY_SELECT))
       .first();
-    return link === null ? undefined : asRow(link.repository);
+    if (link === null) return undefined;
+    if (link.repository === null) throw new Error('Related row is missing');
+    return link.repository;
   }
 
   /** One pending authorization per Account and Project bounds storage and replaces stale attempts. */
@@ -84,7 +88,7 @@ export class GithubRepo {
   async link(
     state: GithubPending,
     verified: GithubVerifiedRepo,
-    authorize: (tx: TransactionClient) => Promise<boolean>,
+    authorize: (tx: PostgresTransactionContext<Contract>) => Promise<boolean>,
   ): Promise<void> {
     try {
       await inAuditTransaction(this.db, async (tx) => {
@@ -133,7 +137,12 @@ export class GithubRepo {
         });
       });
     } catch (error) {
-      if (isUniqueViolation(error))
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'sqlState' in error &&
+        error.sqlState === '23505'
+      )
         throw new ConflictException('The repository or service changed concurrently');
       throw error;
     }

@@ -1,5 +1,10 @@
-import { isUniqueViolation } from '../../prisma/errors';
-import type { Account, DaemonGrant, OAuthClient, Organization, Project } from '../../prisma/models';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
+import type { Models } from '../../prisma/contract.d.js';
+type Account = Scalars<Models.public_Account>;
+type DaemonGrant = Scalars<Models.public_DaemonGrant>;
+type OAuthClient = Scalars<Models.public_OAuthClient>;
+type Organization = Scalars<Models.public_Organization>;
+type Project = Scalars<Models.public_Project>;
 import {
   IdentityConflictError,
   type AccountRecord,
@@ -11,7 +16,12 @@ import {
 
 export function mapConflict(error: unknown, message: string): unknown {
   if (error instanceof IdentityConflictError) return error;
-  if (isUniqueViolation(error)) {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'sqlState' in error &&
+    error.sqlState === '23505'
+  ) {
     return new IdentityConflictError(message);
   }
   return error;
