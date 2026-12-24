@@ -149,13 +149,14 @@ export class GithubSyncService implements OnModuleInit, OnModuleDestroy {
         await this.repo.releaseState(link.id);
         return;
       }
+      const state = String(desiredState) as 'open' | 'closed';
       await this.client.updateIssue(
         link.repository.fullName,
         Number(link.repository.installationId),
         link.issueNumber,
-        desiredState,
+        state,
       );
-      await this.repo.completeState(link.id, desiredState);
+      await this.repo.completeState(link.id, state);
     } catch {
       await this.repo.releaseState(link.id);
     }

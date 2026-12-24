@@ -1,6 +1,6 @@
 import type { Queryable } from './types';
 
-/** Transaction-scoped advisory lock (Prisma 8 replacement for $queryRaw advisory locks). */
+/** Transaction-scoped advisory lock. */
 export async function advisoryLock(db: Queryable, key: string): Promise<void> {
   await db.execute(
     db.raw.sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`

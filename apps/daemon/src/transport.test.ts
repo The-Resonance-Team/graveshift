@@ -196,7 +196,7 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
     );
     expect(ack).toEqual({ callId: 'call-1' });
     expect(await db.orm.public.AuditEntry.select('eventKey').all()).toEqual([
-      { eventKey: 'gateway:call-1' },
+      { eventKey: 'gateway:call-1' as never },
     ]);
   });
 

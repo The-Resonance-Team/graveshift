@@ -75,7 +75,7 @@ describe('private GitHub repository boundary', () => {
       autoIssues: false,
       publicConfirmed: false,
     };
-    find.mockResolvedValueOnce(repo);
+    find.mockResolvedValueOnce(repo as never);
     const response = await request(app.getHttpServer())
       .post('/internal/github/repository')
       .set('Authorization', `Bearer ${token}`)

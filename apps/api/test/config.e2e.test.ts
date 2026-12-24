@@ -121,9 +121,9 @@ describe.skipIf(!dbTestEnabled)('config export endpoint (e2e)', () => {
       .expect(200);
     expect(await exports()).toHaveLength(2);
     for (const entry of await exports()) {
-      expect(entry.eventType).toBe('config.exported');
-      expect(entry.actor).toBe(CLIENTS.export.id);
-      expect(entry.projectId).toBe('12345');
+      expect(String(entry.eventType)).toBe('config.exported');
+      expect(String(entry.actor)).toBe(CLIENTS.export.id);
+      expect(String(entry.projectId)).toBe('12345');
       expect(entry.payload).toEqual({ exported: 'config' });
       // No config content enters the payload.
       expect(JSON.stringify(entry.payload)).not.toContain('Test Agent');

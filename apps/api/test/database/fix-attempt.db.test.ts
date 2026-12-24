@@ -54,7 +54,7 @@ describe.skipIf(!dbTestEnabled)('Postgres FixAttempt schema foundation', () => {
       expect(await fresh.orm.public.FixAttempt.where({ id: 'attempt-1' }).first()).toEqual(updated);
       expect(updated.version).toBe(1);
       expect(updated.routingProgress).toEqual({ next: 'question-1' });
-      expect(updated.questionId).toBe('question-1');
+      expect(String(updated.questionId)).toBe('question-1');
     } finally {
       await fresh.onModuleDestroy();
     }
@@ -151,6 +151,6 @@ describe.skipIf(!dbTestEnabled)('Postgres FixAttempt schema foundation', () => {
       projectId: 'project-1',
       commandId: 'same-command',
     }).firstOrThrow();
-    expect(stored.commandId).toBe('same-command');
+    expect(String(stored.commandId)).toBe('same-command');
   });
 });

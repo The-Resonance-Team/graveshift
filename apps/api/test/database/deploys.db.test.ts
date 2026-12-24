@@ -60,7 +60,7 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
 
   test('a Deployment stores the Environment as a plain string', async () => {
     const { deploy } = await seed();
-    expect(deploy.environment).toBe('production');
+    expect(String(deploy.environment)).toBe('production');
     expect(deploy).not.toHaveProperty('orgId');
     expect(deploy).not.toHaveProperty('environmentId');
   });
@@ -175,12 +175,11 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
     ]);
     expect(
       rejected.every(
-        (result) =>
-          result.status === 'rejected' && /deploys_url_http_check/.test(String(result.reason)),
+        (result) => result.status === 'rejected' && /deploys_url_http/.test(String(result.reason)),
       ),
     ).toBe(true);
     const accepted = await insert('https://ci.example.test/runs/42', 'e'.repeat(40));
-    expect(accepted.url).toBe('https://ci.example.test/runs/42');
+    expect(String(accepted.url)).toBe('https://ci.example.test/runs/42');
     expect(await db.orm.public.Deploy.aggregate((a) => ({ total: a.count() }))).toEqual({
       total: 2,
     });
@@ -198,7 +197,7 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
       actor: 'test-client',
     });
     const entries = await db.orm.public.AuditEntry.orderBy((m) => m.seq.asc()).all();
-    expect(entries.map((entry) => [entry.projectId, entry.eventType])).toEqual([
+    expect(entries.map((entry) => [String(entry.projectId), String(entry.eventType)])).toEqual([
       ['1001', 'deploy.created'],
     ]);
     const created = entries[0];
@@ -231,7 +230,7 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
       projectId: '1001',
       deploymentId: 'f'.repeat(40),
     }).firstOrThrow();
-    expect(stored.environment).toBe('Authorization: Bearer abcdef123456');
+    expect(String(stored.environment)).toBe('Authorization: Bearer abcdef123456');
   });
 
   test('closure sets closedAt once and writes one deployment.closed entry', async () => {

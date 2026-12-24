@@ -138,7 +138,7 @@ describe.skipIf(!dbTestEnabled)('Project GitHub repository constraints', () => {
       .include('repository')
       .firstOrThrow();
     expect(asRow(link.repository).accessible).toBe(false);
-    expect(asRow(link.repository).githubId).toBe(repo.githubId);
+    expect(String(asRow(link.repository).githubId)).toBe(repo.githubId);
   });
   test('authorization state is Project-bound, replaceable and consumed at most once', async () => {
     const account = await createAccount('github-state@example.test');

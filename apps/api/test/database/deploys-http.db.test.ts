@@ -125,8 +125,8 @@ describe.skipIf(!dbTestEnabled)('v3 deployment HTTP with real stores', () => {
         }).aggregate((a) => ({ total: a.count() })),
       ).toEqual({ total: 1 });
       const stored = await db.orm.public.Deploy.where({ deploymentId: SHA }).firstOrThrow();
-      expect(stored.title).toBe('ci-deploy');
-      expect(stored.deploymentId).toBe(SHA);
+      expect(String(stored.title)).toBe('ci-deploy');
+      expect(String(stored.deploymentId)).toBe(SHA);
     } finally {
       await close();
     }

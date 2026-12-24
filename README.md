@@ -36,7 +36,7 @@ cat .bun-revision
 ```sh
 bun install
 docker compose -f deploy/compose/graveshift.compose.yml up -d postgres nats
-bun x --bun prisma migrate deploy
+bun run --filter @graveshift/api db:migrate
 bun run --filter @graveshift/api start
 ```
 
@@ -111,7 +111,7 @@ Database tests create a unique Docker Postgres instance with no shared volumes, 
 
 The API in `apps/api` serves `graveshift-mcp` through the official `@nestjs/mcp` module (v0.0.4). It exposes nine tools (`list_services`, `list_incidents`, `get_incident`, `get_diagnosis`, `get_audit_log`, `verify_audit_chain`, `propose_fix`, `tail_logs`, `query_metric`), two prompts (`triage_incident`, `write_postmortem`), the Autopsy resource at `graveshift://incidents/{id}/postmortem`, and the Beta Events poll extension. Every reply passes through the redactor. `propose_fix` only asks the policy engine and never executes an action.
 
-The merged initial migration is immutable. Later migrations are additive and their files also stay unchanged. `bun run migrate:drift:check` compares SQL generated from `apps/api/prisma/schema.prisma` with all committed migration SQL. It also checks that the hand-written audit and deployment enforcement blocks sit on their intended tables. `bun run migrate:drift:local` runs Prisma's shadow-database diff and needs Docker Postgres. Database tests replay every migration in a fresh instance.
+The native Prisma 8 contract lives at `apps/api/src/prisma/contract.prisma` with emitted `contract.json` and `contract.d.ts` artifacts, and the migration graph lives at `apps/api/migrations`. `bun run migrate:drift:check` re-emits the contract and checks the artifacts and migration `db` ref without a database; `bun run db:verify` checks a live database's signature and schema. Database tests apply the migration graph to a fresh Postgres instance and reapply the unmanaged trigger enforcement.
 
 Tests use recorded model/GitHub responses and controlled broker/runtime adapters. No test needs production credentials. See the delivery ledger for exact verified results and retained limits.
 

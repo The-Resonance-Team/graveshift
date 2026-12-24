@@ -8,9 +8,7 @@ import type { Queryable } from '../../src/prisma/types';
 import { ProjectGrant } from '../../src/internal/project-grant';
 import { dbTestEnabled, openTestDatabase, resetDatabase } from './fixtures';
 
-const migrationPath = fileURLToPath(
-  new URL('../../prisma/migrations/20261122010000_identity/migration.sql', import.meta.url),
-);
+const migrationPath = fileURLToPath(new URL('../fixtures/identity-migration.sql', import.meta.url));
 
 // The seven tables that carry a project_id. The migration rewrites every one.
 const PROJECT_TABLES = [
@@ -129,7 +127,7 @@ describe.skipIf(!dbTestEnabled)('identity migration data rewrite', () => {
     expect(ids.every((id) => /^\d+$/.test(id))).toBe(true);
 
     const projects = await db.orm.public.Project.orderBy((m) => m.projectId.asc()).all();
-    expect(projects.map((project) => project.projectId).sort()).toEqual([...ids].sort());
+    expect(projects.map((project) => String(project.projectId)).sort()).toEqual([...ids].sort());
 
     // The stored daemon grant must name the migrated Projects so internal
     // routes do not answer 403 for them after the migration.

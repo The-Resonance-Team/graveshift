@@ -33,7 +33,7 @@ describe.skipIf(!dbTestEnabled)('Postgres durable ActionClaim foundation', () =>
 
   test('admission and completion survive client restarts', async () => {
     const original = await db.orm.public.ActionClaim.create(await claimData());
-    expect(original.state).toBe('admitted');
+    expect(String(original.state)).toBe('admitted');
     expect(original.admittedAt).toBeInstanceOf(Date);
     expect(original.expiresAt.getTime()).toBeGreaterThan(original.admittedAt.getTime());
     expect(original.completedAt).toBeNull();
@@ -53,7 +53,7 @@ describe.skipIf(!dbTestEnabled)('Postgres durable ActionClaim foundation', () =>
     db = await openTestDatabase();
     const restored = await db.orm.public.ActionClaim.where(where).firstOrThrow();
     expect(restored).toEqual(completed);
-    expect(restored.state).toBe('completed');
+    expect(String(restored.state)).toBe('completed');
   });
 
   test('concurrent admission of one token produces exactly one durable claim', async () => {
@@ -93,7 +93,7 @@ describe.skipIf(!dbTestEnabled)('Postgres durable ActionClaim foundation', () =>
       service: 'fixture',
     }).all();
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.projectId).toBe('project-1');
+    expect(String(rows[0]?.projectId)).toBe('project-1');
     expect(await db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).toEqual({
       total: 2,
     });

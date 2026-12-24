@@ -8,9 +8,9 @@ capabilities {
 
 namespace public {
   model Account {
-    id                 String                       @id(map: "accounts_pkey") @onCreate(uuid())
-    email              String
-    passwordHash       String                       @map("password_hash")
+    id                 String(storage: varchar, length: 36)                       @id(map: "accounts_pkey") @onCreate(uuid())
+    email              String(storage: varchar, length: 254)
+    passwordHash       String(storage: varchar, length: 256)                       @map("password_hash")
     mustChangePassword Boolean                      @default(false) @map("must_change_password")
     createdAt          DateTime(storage: timestamp) @default(now()) @map("created_at")
     githubAuthStates   GithubAuthState[]
@@ -18,16 +18,18 @@ namespace public {
 
     @@index([email], map: "accounts_email_key", unique: true)
     @@map("accounts")
+    @@check(expression: sql`"email" <> ''`, name: "accounts_email_not_empty")
+    @@check(expression: sql`"password_hash" <> ''`, name: "accounts_password_not_empty")
   }
 
   model ActionClaim {
-    projectId   String                        @map("project_id")
-    tokenId     String                        @map("token_id")
-    actionId    String                        @map("action_id")
-    requestHash String                        @map("request_hash")
-    service     String
-    incidentId  String                        @map("incident_id")
-    state       String
+    projectId   String(storage: varchar, length: 64)                        @map("project_id")
+    tokenId     String(storage: varchar, length: 128)                        @map("token_id")
+    actionId    String(storage: varchar, length: 128)                        @map("action_id")
+    requestHash String(storage: varchar, length: 256)                        @map("request_hash")
+    service     String(storage: varchar, length: 120)
+    incidentId  String(storage: varchar, length: 128)                        @map("incident_id")
+    state       String(storage: varchar, length: 64)
     result      Json(storage: jsonb)?
     admittedAt  DateTime(storage: timestamp)  @default(now()) @map("admitted_at")
     completedAt DateTime(storage: timestamp)? @map("completed_at")
@@ -37,35 +39,44 @@ namespace public {
     @@index([projectId, actionId], map: "action_claims_project_id_action_id_key", unique: true)
     @@index([projectId, service, admittedAt], map: "action_claims_project_id_service_admitted_at_idx")
     @@map("action_claims")
+    @@check(expression: sql`"state" IN ('admitted', 'completed', 'failed')`, name: "action_claims_seq_state")
+    @@check(expression: sql`"expires_at" >= "admitted_at"`, name: "action_claims_expires_after_admitted")
+    @@check(expression: sql`"completed_at" IS NULL OR "completed_at" >= "admitted_at"`, name: "action_claims_completed_after_admitted")
+    @@check(expression: sql`"result" IS NULL OR jsonb_typeof("result") = 'object'`, name: "action_claims_result_object")
   }
 
   model AuditEntry {
-    projectId  String                       @map("project_id")
+    projectId  String(storage: varchar, length: 64)                       @map("project_id")
     seq        Int
     at         DateTime(storage: timestamp)
-    actor      String
-    eventType  String                       @map("type")
-    incidentId String?                      @map("incident_id")
+    actor      String(storage: varchar, length: 254)
+    eventType  String(storage: varchar, length: 100)                       @map("type")
+    incidentId String(storage: varchar, length: 128)?                      @map("incident_id")
     payload    Json(storage: jsonb)
-    prevHash   String                       @map("prev_hash")
-    hash       String
-    eventKey   String?                      @map("event_key")
+    prevHash   String(storage: varchar, length: 256)                       @map("prev_hash")
+    hash       String(storage: varchar, length: 256)
+    eventKey   String(storage: varchar, length: 500)?                      @map("event_key")
 
     @@id([projectId, seq], map: "audit_entries_pkey")
     @@index([projectId, eventKey], map: "audit_entries_project_id_event_key_key", unique: true)
     @@map("audit_entries")
+    @@check(expression: sql`"seq" > 0`, name: "audit_entries_seq_positive")
+    @@check(expression: sql`"actor" <> ''`, name: "audit_entries_actor_not_empty")
+    @@check(expression: sql`"type" <> ''`, name: "audit_entries_type_not_empty")
+    @@check(expression: sql`"hash" <> ''`, name: "audit_entries_hash_not_empty")
+    @@check(expression: sql`"prev_hash" <> ''`, name: "audit_entries_prev_hash_not_empty")
   }
 
   model Credential {
-    id                  String                        @id(map: "credentials_pkey")
-    projectId           String                        @map("project_id")
+    id                  String(storage: varchar, length: 36)                        @id(map: "credentials_pkey")
+    projectId           String(storage: varchar, length: 64)                        @map("project_id")
     kind                pg.enum(CredentialKind)
-    name                String
-    prefix              String
-    hash                String
-    clientId            String                        @map("client_id")
+    name                String(storage: varchar, length: 120)
+    prefix              String(storage: varchar, length: 64)
+    hash                String(storage: varchar, length: 256)
+    clientId            String(storage: varchar, length: 255)                        @map("client_id")
     scopes              String?[]?
-    service             String?
+    service             String(storage: varchar, length: 120)?
     createdAt           DateTime(storage: timestamp)  @map("created_at")
     expiresAt           DateTime(storage: timestamp)? @map("expires_at")
     revokedAt           DateTime(storage: timestamp)? @map("revoked_at")
@@ -74,22 +85,26 @@ namespace public {
     @@index([hash], map: "credentials_hash_idx")
     @@index([projectId, hash], map: "credentials_project_id_hash_key", unique: true)
     @@map("credentials")
+    @@check(expression: sql`"name" <> ''`, name: "credentials_name_not_empty")
+    @@check(expression: sql`"hash" <> ''`, name: "credentials_hash_not_empty")
+    @@check(expression: sql`"revoked_at" IS NULL OR "revoked_at" >= "created_at"`, name: "credentials_revoked_after_created")
   }
 
   model DaemonGrant {
-    id         String                       @id(map: "daemon_grants_pkey") @onCreate(uuid())
-    name       String
+    id         String(storage: varchar, length: 36)                       @id(map: "daemon_grants_pkey") @onCreate(uuid())
+    name       String(storage: varchar, length: 120)
     projectIds String?[]?                   @map("project_ids")
     createdAt  DateTime(storage: timestamp) @default(now()) @map("created_at")
 
     @@index([name], map: "daemon_grants_name_key", unique: true)
     @@map("daemon_grants")
+    @@check(expression: sql`"name" <> ''`, name: "daemon_grants_name_not_empty")
   }
 
   model Organization {
-    id           String                       @id(map: "organizations_pkey") @onCreate(uuid())
-    name         String
-    slug         String
+    id           String(storage: varchar, length: 36)                       @id(map: "organizations_pkey") @onCreate(uuid())
+    name         String(storage: varchar, length: 120)
+    slug         String(storage: varchar, length: 80)
     createdAt    DateTime(storage: timestamp) @default(now()) @map("created_at")
     memberships  Membership[]
     oauthClients OAuthClient[]
@@ -97,13 +112,15 @@ namespace public {
 
     @@index([slug], map: "organizations_slug_key", unique: true)
     @@map("organizations")
+    @@check(expression: sql`"name" <> ''`, name: "organizations_name_not_empty")
+    @@check(expression: sql`"slug" <> ''`, name: "organizations_slug_not_empty")
   }
 
   model Project {
-    projectId          String                       @id(map: "projects_pkey") @map("project_id")
-    orgId              String                       @map("org_id")
-    name               String
-    slug               String
+    projectId          String(storage: varchar, length: 64)                       @id(map: "projects_pkey") @map("project_id")
+    orgId              String(storage: varchar, length: 64)                       @map("org_id")
+    name               String(storage: varchar, length: 120)
+    slug               String(storage: varchar, length: 80)
     createdAt          DateTime(storage: timestamp) @default(now()) @map("created_at")
     deploys            Deploy[]
     githubAuthStates   GithubAuthState[]
@@ -115,52 +132,59 @@ namespace public {
     @@index([orgId], map: "projects_org_id_idx")
     @@index([orgId, slug], map: "projects_org_id_slug_key", unique: true)
     @@map("projects")
+    @@check(expression: sql`"name" <> ''`, name: "projects_name_not_empty")
+    @@check(expression: sql`"slug" <> ''`, name: "projects_slug_not_empty")
   }
 
   model Deploy {
-    id           String                        @id(map: "deploys_pkey") @onCreate(uuid())
-    projectId    String                        @map("project_id")
-    deploymentId String                        @map("deployment_id")
-    environment  String
-    title        String
+    id           String(storage: varchar, length: 36)                        @id(map: "deploys_pkey") @onCreate(uuid())
+    projectId    String(storage: varchar, length: 64)                        @map("project_id")
+    deploymentId String(storage: varchar, length: 255)                        @map("deployment_id")
+    environment  String(storage: varchar, length: 100)
+    title        String(storage: varchar, length: 200)
     dateStarted  DateTime(storage: timestamp)  @map("date_started")
     dateFinished DateTime(storage: timestamp)? @map("date_finished")
-    url          String?
+    url          String(storage: varchar, length: 2048)?
     closedAt     DateTime(storage: timestamp)? @map("closed_at")
     createdAt    DateTime(storage: timestamp)  @default(now()) @map("created_at")
     project      Project                      @relation(fields: [projectId], references: [projectId], onDelete: Restrict, onUpdate: Restrict, map: "deploys_project_id_fkey", index: "deploys_project_id_created_at_id_idx")
 
     @@index([projectId, sort(createdAt, Desc), id], map: "deploys_project_id_created_at_id_idx")
     @@index([projectId, deploymentId, environment], map: "deploys_project_id_deployment_id_environment_key", unique: true)
-    @@check(expression: sql`((url IS NULL) OR (url ~* '^https?://'::text))`, map: "deploys_url_http_check")
+    @@check(expression: sql`((url IS NULL) OR ((url)::text ~* '^https?://'::text))`, name: "deploys_url_http")
     @@map("deploys")
+    @@check(expression: sql`"title" <> ''`, name: "deploys_title_not_empty")
+    @@check(expression: sql`"deployment_id" <> ''`, name: "deploys_deployment_id_not_empty")
+    @@check(expression: sql`"environment" <> ''`, name: "deploys_environment_not_empty")
+    @@check(expression: sql`"date_finished" IS NULL OR "date_finished" >= "date_started"`, name: "deploys_finished_after_started")
+    @@check(expression: sql`"closed_at" IS NULL OR "closed_at" >= "created_at"`, name: "deploys_closed_after_created")
   }
 
   model WorkItem {
-    id               String                    @id(map: "work_items_pkey")
-    projectId        String                    @map("project_id")
-    title            String
-    description      String
+    id               String(storage: varchar, length: 128)                    @id(map: "work_items_pkey")
+    projectId        String(storage: varchar, length: 64)                    @map("project_id")
+    title            String(storage: varchar, length: 500)
+    description      String(storage: varchar, length: 10000)
     successCriteria  String?[]?                @map("success_criteria")
     subtasks         Json(storage: jsonb)
     status           pg.enum(WorkItemStatus)
     priority         pg.enum(WorkItemPriority)
-    assignee         String
-    reporter         String
+    assignee         String(storage: varchar, length: 120)
+    reporter         String(storage: varchar, length: 254)
     startDate        Date?                     @map("start_date")
     dueDate          Date?                     @map("due_date")
-    sprint           String?
-    parent           String?
+    sprint           String(storage: varchar, length: 100)?
+    parent           String(storage: varchar, length: 64)?
     labels           String?[]?
-    team             String
+    team             String(storage: varchar, length: 120)
     watchers         String?[]?
     severity         pg.enum(WorkItemSeverity)
-    service          String
-    diagnosisRef     String                    @map("diagnosis_ref")
+    service          String(storage: varchar, length: 120)
+    diagnosisRef     String(storage: varchar, length: 128)                    @map("diagnosis_ref")
     fixPriority      Int                       @map("fix_priority")
     draftPr          Json(storage: jsonb)?     @map("draft_pr")
     version          Int                       @default(0)
-    activeAttemptId  String?                   @map("active_attempt_id")
+    activeAttemptId  String(storage: varchar, length: 64)?                   @map("active_attempt_id")
     diagnosis        Json(storage: jsonb)?
     fixAttempts      FixAttempt[]
     githubIssueLinks GithubIssueLink?
@@ -169,24 +193,36 @@ namespace public {
     @@index([projectId, id], map: "work_items_project_id_id_key", unique: true)
     @@index([projectId], map: "work_items_project_id_idx")
     @@map("work_items")
+    @@check(expression: sql`"fix_priority" >= 0`, name: "work_items_fix_priority_nonneg")
+    @@check(expression: sql`"version" >= 0`, name: "work_items_version_nonneg")
+    @@check(expression: sql`"title" <> ''`, name: "work_items_title_not_empty")
+    @@check(expression: sql`"assignee" <> ''`, name: "work_items_assignee_not_empty")
+    @@check(expression: sql`"reporter" <> ''`, name: "work_items_reporter_not_empty")
+    @@check(expression: sql`"team" <> ''`, name: "work_items_team_not_empty")
+    @@check(expression: sql`"service" <> ''`, name: "work_items_service_not_empty")
+    @@check(expression: sql`"diagnosis_ref" <> ''`, name: "work_items_diagnosis_ref_not_empty")
+    @@check(expression: sql`"start_date" IS NULL OR "due_date" IS NULL OR "due_date" >= "start_date"`, name: "work_items_due_after_start")
+    @@check(expression: sql`"subtasks" IS NULL OR jsonb_typeof("subtasks") = 'object'`, name: "work_items_subtasks_object")
+    @@check(expression: sql`"diagnosis" IS NULL OR jsonb_typeof("diagnosis") = 'object'`, name: "work_items_diagnosis_object")
+    @@check(expression: sql`"draft_pr" IS NULL OR jsonb_typeof("draft_pr") = 'object'`, name: "work_items_draft_pr_object")
   }
 
   model FixAttempt {
-    id              String                        @id(map: "fix_attempts_pkey")
-    projectId       String                        @map("project_id")
-    commandId       String                        @map("command_id")
-    workItemId      String                        @map("work_item_id")
-    agent           String
-    workerId        String?                       @map("worker_id")
+    id              String(storage: varchar, length: 64)                        @id(map: "fix_attempts_pkey")
+    projectId       String(storage: varchar, length: 64)                        @map("project_id")
+    commandId       String(storage: varchar, length: 128)                        @map("command_id")
+    workItemId      String(storage: varchar, length: 128)                        @map("work_item_id")
+    agent           String(storage: varchar, length: 100)
+    workerId        String(storage: varchar, length: 128)?                       @map("worker_id")
     leaseUntil      DateTime(storage: timestamp)? @map("lease_until")
     trigger         pg.enum(FixAttemptTrigger)
     state           pg.enum(FixAttemptState)
     routingProgress Json(storage: jsonb)?         @map("routing_progress")
     params          Json(storage: jsonb)
-    questionId      String?                       @map("question_id")
+    questionId      String(storage: varchar, length: 128)?                       @map("question_id")
     result          Json(storage: jsonb)?
     publication     Json(storage: jsonb)?
-    baseSha         String?                       @map("base_sha")
+    baseSha         String(storage: varchar, length: 64)?                       @map("base_sha")
     version         Int                           @default(0)
     createdAt       DateTime(storage: timestamp)  @default(now()) @map("created_at")
     updatedAt       DateTime(storage: timestamp)  @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
@@ -195,16 +231,22 @@ namespace public {
     @@index([projectId, commandId], map: "fix_attempts_project_id_command_id_key", unique: true)
     @@index([projectId, workItemId], map: "fix_attempts_project_id_work_item_id_idx")
     @@map("fix_attempts")
+    @@check(expression: sql`"version" >= 0`, name: "fix_attempts_version_nonneg")
+    @@check(expression: sql`"agent" <> ''`, name: "fix_attempts_agent_not_empty")
+    @@check(expression: sql`"routing_progress" IS NULL OR jsonb_typeof("routing_progress") = 'object'`, name: "fix_attempts_routing_object")
+    @@check(expression: sql`"params" IS NULL OR jsonb_typeof("params") = 'object'`, name: "fix_attempts_params_object")
+    @@check(expression: sql`"result" IS NULL OR jsonb_typeof("result") = 'object'`, name: "fix_attempts_result_object")
+    @@check(expression: sql`"publication" IS NULL OR jsonb_typeof("publication") = 'object'`, name: "fix_attempts_publication_object")
   }
 
   model GithubAuthState {
-    stateHash      String                       @id(map: "github_auth_states_pkey") @map("state_hash")
-    accountId      String                       @map("account_id")
-    projectId      String                       @map("project_id")
-    installationId String                       @map("installation_id")
-    fullName       String                       @map("full_name")
-    service        String
-    verifier       String
+    stateHash      String(storage: varchar, length: 256)                       @id(map: "github_auth_states_pkey") @map("state_hash")
+    accountId      String(storage: varchar, length: 36)                       @map("account_id")
+    projectId      String(storage: varchar, length: 64)                       @map("project_id")
+    installationId String(storage: varchar, length: 64)                       @map("installation_id")
+    fullName       String(storage: varchar, length: 201)                       @map("full_name")
+    service        String(storage: varchar, length: 100)
+    verifier       String(storage: varchar, length: 256)
     expiresAt      DateTime(storage: timestamp) @map("expires_at")
     account        Account                     @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "github_auth_states_account_id_fkey", index: "github_auth_states_account_id_project_id_key")
     project        Project                     @relation(fields: [projectId], references: [projectId], onDelete: Cascade, onUpdate: Cascade, map: "github_auth_states_project_id_fkey")
@@ -213,14 +255,16 @@ namespace public {
     @@index([expiresAt], map: "github_auth_states_expires_at_idx")
     @@index([projectId], map: "github_auth_states_project_id_idx")
     @@map("github_auth_states")
+    @@check(expression: sql`"full_name" <> ''`, name: "github_auth_states_full_name_not_empty")
+    @@check(expression: sql`"verifier" <> ''`, name: "github_auth_states_verifier_not_empty")
   }
 
   model GithubRepository {
-    id                 String                       @id(map: "github_repositories_pkey") @onCreate(uuid())
-    projectId          String                       @map("project_id")
-    githubId           String                       @map("github_id")
-    installationId     String                       @map("installation_id")
-    fullName           String                       @map("full_name")
+    id                 String(storage: varchar, length: 36)                       @id(map: "github_repositories_pkey") @onCreate(uuid())
+    projectId          String(storage: varchar, length: 64)                       @map("project_id")
+    githubId           String(storage: varchar, length: 64)                       @map("github_id")
+    installationId     String(storage: varchar, length: 64)                       @map("installation_id")
+    fullName           String(storage: varchar, length: 201)                       @map("full_name")
     private            Boolean
     accessible         Boolean                      @default(false)
     autoIssues         Boolean                      @default(false) @map("auto_issues")
@@ -236,25 +280,27 @@ namespace public {
     @@index([projectId, id], map: "github_repositories_project_id_id_key", unique: true)
     @@check(expression: sql`((NOT auto_issues) OR private OR public_confirmed)`, map: "github_auto_issues_public_confirmed")
     @@map("github_repositories")
+    @@check(expression: sql`"full_name" <> ''`, name: "github_repositories_full_name_not_empty")
+    @@check(expression: sql`"github_id" <> ''`, name: "github_repositories_github_id_not_empty")
   }
 
   model GithubIssueLink {
-    id                  String                        @id(map: "github_issue_links_pkey") @onCreate(uuid())
-    projectId           String                        @map("project_id")
-    workItemId          String                        @map("work_item_id")
-    repositoryId        String                        @map("repository_id")
-    incidentId          String                        @map("incident_id")
-    marker              String
-    issueTitle          String                        @map("issue_title")
-    issueBody           String                        @map("issue_body")
+    id                  String(storage: varchar, length: 36)                        @id(map: "github_issue_links_pkey") @onCreate(uuid())
+    projectId           String(storage: varchar, length: 64)                        @map("project_id")
+    workItemId          String(storage: varchar, length: 128)                        @map("work_item_id")
+    repositoryId        String(storage: varchar, length: 36)                        @map("repository_id")
+    incidentId          String(storage: varchar, length: 128)                        @map("incident_id")
+    marker              String(storage: varchar, length: 500)
+    issueTitle          String(storage: varchar, length: 500)                        @map("issue_title")
+    issueBody           String(storage: varchar, length: 10000)                        @map("issue_body")
     issueNumber         Int?                          @map("issue_number")
-    issueUrl            String?                       @map("issue_url")
-    state               String                        @default("pending")
-    desiredState        String?                       @map("desired_state")
+    issueUrl            String(storage: varchar, length: 2048)?                       @map("issue_url")
+    state               String(storage: varchar, length: 64)                        @default("pending")
+    desiredState        String(storage: varchar, length: 64)?                       @map("desired_state")
     creationLeaseUntil  DateTime(storage: timestamp)? @map("creation_lease_until")
     creationAttempts    Int                           @default(0) @map("creation_attempts")
     prNumber            Int?                          @map("pr_number")
-    prUrl               String?                       @map("pr_url")
+    prUrl               String(storage: varchar, length: 2048)?                       @map("pr_url")
     prCommentedAt       DateTime(storage: timestamp)? @map("pr_commented_at")
     prCommentLeaseUntil DateTime(storage: timestamp)? @map("pr_comment_lease_until")
     prMergedAt          DateTime(storage: timestamp)? @map("pr_merged_at")
@@ -272,12 +318,17 @@ namespace public {
     @@index([repositoryId, issueNumber], map: "github_issue_links_repository_id_issue_number_key", unique: true)
     @@index([state, creationLeaseUntil], map: "github_issue_links_state_creation_lease_until_idx")
     @@map("github_issue_links")
+    @@check(expression: sql`"creation_attempts" >= 0`, name: "github_issue_links_creation_attempts_nonneg")
+    @@check(expression: sql`"issue_number" IS NULL OR "issue_number" > 0`, name: "github_issue_links_issue_number_positive")
+    @@check(expression: sql`"pr_number" IS NULL OR "pr_number" > 0`, name: "github_issue_links_pr_number_positive")
+    @@check(expression: sql`"marker" <> ''`, name: "github_issue_links_marker_not_empty")
+    @@check(expression: sql`"issue_title" <> ''`, name: "github_issue_links_issue_title_not_empty")
   }
 
   model GithubServiceLink {
-    projectId          String             @map("project_id")
-    service            String
-    repositoryId       String             @map("repository_id")
+    projectId          String(storage: varchar, length: 64)             @map("project_id")
+    service            String(storage: varchar, length: 100)
+    repositoryId       String(storage: varchar, length: 36)             @map("repository_id")
     repository         GithubRepository @relation(fields: [projectId, repositoryId], references: [projectId, id], onDelete: Cascade, onUpdate: Cascade, map: "github_service_links_project_id_repository_id_fkey")
 
     @@id([projectId, service], map: "github_service_links_pkey")
@@ -286,20 +337,22 @@ namespace public {
   }
 
   model GithubWebhookDelivery {
-    deliveryId  String                       @id(map: "github_webhook_deliveries_pkey") @map("delivery_id")
-    event       String
-    action      String?
-    payloadHash String                       @map("payload_hash")
+    deliveryId  String(storage: varchar, length: 128)                       @id(map: "github_webhook_deliveries_pkey") @map("delivery_id")
+    event       String(storage: varchar, length: 100)
+    action      String(storage: varchar, length: 100)?
+    payloadHash String(storage: varchar, length: 256)                       @map("payload_hash")
     receivedAt  DateTime(storage: timestamp) @default(now()) @map("received_at")
 
     @@map("github_webhook_deliveries")
+    @@check(expression: sql`"event" <> ''`, name: "github_webhook_deliveries_event_not_empty")
+    @@check(expression: sql`"payload_hash" <> ''`, name: "github_webhook_deliveries_payload_hash_not_empty")
   }
 
   model Haunting {
-    projectId             String                       @map("project_id")
-    id                    String
-    service               String
-    state                 String
+    projectId             String(storage: varchar, length: 64)                       @map("project_id")
+    id                    String(storage: varchar, length: 128)
+    service               String(storage: varchar, length: 120)
+    state                 String(storage: varchar, length: 64)
     incident              Json(storage: jsonb)
     diagnosis             Json(storage: jsonb)?
     detections            Json(storage: jsonb)
@@ -307,17 +360,23 @@ namespace public {
     timeline              Json(storage: jsonb)
     openedAt              DateTime(storage: timestamp) @map("opened_at")
     updatedAt             DateTime(storage: timestamp) @map("updated_at")
-    deploymentId          String?                      @map("deployment_id")
-    deploymentEnvironment String?                      @map("deployment_environment")
+    deploymentId          String(storage: varchar, length: 255)?                      @map("deployment_id")
+    deploymentEnvironment String(storage: varchar, length: 100)?                      @map("deployment_environment")
 
     @@id([projectId, id], map: "hauntings_pkey")
     @@index([projectId, service], map: "hauntings_project_id_service_idx")
     @@map("hauntings")
+    @@check(expression: sql`"service" <> ''`, name: "hauntings_service_not_empty")
+    @@check(expression: sql`"incident" IS NULL OR jsonb_typeof("incident") = 'object'`, name: "hauntings_incident_object")
+    @@check(expression: sql`"diagnosis" IS NULL OR jsonb_typeof("diagnosis") = 'object'`, name: "hauntings_diagnosis_object")
+    @@check(expression: sql`"detections" IS NULL OR jsonb_typeof("detections") = 'array'`, name: "hauntings_detections_array")
+    @@check(expression: sql`"pr" IS NULL OR jsonb_typeof("pr") = 'object'`, name: "hauntings_pr_object")
+    @@check(expression: sql`"timeline" IS NULL OR jsonb_typeof("timeline") = 'array'`, name: "hauntings_timeline_array")
   }
 
   model Membership {
-    accountId String                  @map("account_id")
-    orgId     String                  @map("org_id")
+    accountId String(storage: varchar, length: 36)                  @map("account_id")
+    orgId     String(storage: varchar, length: 64)                  @map("org_id")
     role      pg.enum(MembershipRole)
     account   Account                @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "memberships_account_id_fkey", index: "memberships_pkey")
     organization Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "memberships_org_id_fkey")
@@ -328,10 +387,10 @@ namespace public {
   }
 
   model OAuthClient {
-    clientId   String                       @id(map: "oauth_clients_pkey") @map("client_id")
-    secretHash String                       @map("secret_hash")
-    orgId      String                       @map("org_id")
-    projectId  String                       @map("project_id")
+    clientId   String(storage: varchar, length: 255)                       @id(map: "oauth_clients_pkey") @map("client_id")
+    secretHash String(storage: varchar, length: 256)                       @map("secret_hash")
+    orgId      String(storage: varchar, length: 64)                       @map("org_id")
+    projectId  String(storage: varchar, length: 64)                       @map("project_id")
     scopes     String?[]?
     createdAt  DateTime(storage: timestamp) @default(now()) @map("created_at")
     organization  Organization                @relation(fields: [orgId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "oauth_clients_org_id_fkey")
@@ -339,17 +398,18 @@ namespace public {
 
     @@index([orgId], map: "oauth_clients_org_id_idx")
     @@map("oauth_clients")
+    @@check(expression: sql`"secret_hash" <> ''`, name: "oauth_clients_secret_hash_not_empty")
   }
 
   model WorkCommand {
-    projectId   String                       @map("project_id")
-    commandId   String                       @map("command_id")
-    workItemId  String                       @map("work_item_id")
-    actor       String
-    kind        String
-    requestHash String                       @map("request_hash")
+    projectId   String(storage: varchar, length: 64)                       @map("project_id")
+    commandId   String(storage: varchar, length: 128)                       @map("command_id")
+    workItemId  String(storage: varchar, length: 128)                       @map("work_item_id")
+    actor       String(storage: varchar, length: 254)
+    kind        String(storage: varchar, length: 100)
+    requestHash String(storage: varchar, length: 256)                       @map("request_hash")
     workVersion Int?                         @map("work_version")
-    attemptId   String?                      @map("attempt_id")
+    attemptId   String(storage: varchar, length: 64)?                      @map("attempt_id")
     result      Json(storage: jsonb)?
     createdAt   DateTime(storage: timestamp) @default(now()) @map("created_at")
     workItem    WorkItem                    @relation(fields: [projectId, workItemId], references: [projectId, id], onDelete: Restrict, onUpdate: Cascade, map: "work_commands_project_id_work_item_id_fkey")
@@ -357,6 +417,10 @@ namespace public {
     @@id([projectId, commandId], map: "work_commands_pkey")
     @@index([projectId, workItemId], map: "work_commands_project_id_work_item_id_idx")
     @@map("work_commands")
+    @@check(expression: sql`"work_version" IS NULL OR "work_version" >= 0`, name: "work_commands_work_version_nonneg")
+    @@check(expression: sql`"actor" <> ''`, name: "work_commands_actor_not_empty")
+    @@check(expression: sql`"kind" <> ''`, name: "work_commands_kind_not_empty")
+    @@check(expression: sql`"result" IS NULL OR jsonb_typeof("result") = 'object'`, name: "work_commands_result_object")
   }
 
   native_enum CredentialKind {

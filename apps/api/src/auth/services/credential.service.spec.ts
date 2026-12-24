@@ -45,7 +45,7 @@ describe.skipIf(!dbTestEnabled)('CredentialService', () => {
     const record = await stored(db);
     expect(record.hash).not.toContain(issued.value);
     expect(record).not.toHaveProperty('value');
-    expect(record.prefix).toBe(issued.prefix);
+    expect(String(record.prefix)).toBe(issued.prefix);
   });
 
   test('verifies a presented value and returns the principal', async () => {
@@ -130,7 +130,7 @@ describe.skipIf(!dbTestEnabled)('CredentialService', () => {
     expect(issued.value).toMatch(/^[0-9a-f]{64}$/);
     expect(issued.service).toBe('api');
     expect(issued).not.toHaveProperty('projectId');
-    expect((await stored(db)).projectId).toBe('12345');
+    expect(String((await stored(db)).projectId)).toBe('12345');
     expect((await service.verify(issued.value, 'plugin')).projectId).toBe('12345');
     await expect(
       service.issue(
@@ -168,9 +168,9 @@ describe.skipIf(!dbTestEnabled)('CredentialService', () => {
     expect(list).toHaveLength(1);
     expect(list[0]).not.toHaveProperty('value');
     expect(list[0]).not.toHaveProperty('hash');
-    expect((await events(db, 'credential.created')).map((event) => event.eventType)).toContain(
-      'credential.created',
-    );
+    expect(
+      (await events(db, 'credential.created')).map((event) => String(event.eventType)),
+    ).toContain('credential.created');
     expect(
       await service.list({ ...principal, clientId: 'client-2', projectId: 'project-2' }),
     ).toEqual([]);
@@ -178,8 +178,8 @@ describe.skipIf(!dbTestEnabled)('CredentialService', () => {
       service.revoke(issued.id, { ...principal, clientId: 'client-2' }),
     ).rejects.toThrow();
     await service.revoke(issued.id, principal);
-    expect((await events(db, 'credential.revoked')).map((event) => event.eventType)).toContain(
-      'credential.revoked',
-    );
+    expect(
+      (await events(db, 'credential.revoked')).map((event) => String(event.eventType)),
+    ).toContain('credential.revoked');
   });
 });

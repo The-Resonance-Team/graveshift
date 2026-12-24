@@ -50,6 +50,6 @@ describe.skipIf(!dbTestEnabled)('Deployment closure is Environment-scoped', () =
       deploymentId: SHA,
       closedAt: null,
     }).all();
-    expect(open.map((row) => row.environment)).toEqual(['staging']);
+    expect(open.map((row) => String(row.environment))).toEqual(['staging']);
   });
 });

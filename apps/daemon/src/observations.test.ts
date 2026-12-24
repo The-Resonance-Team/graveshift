@@ -109,7 +109,7 @@ describe.skipIf(!dbTestEnabled)('queued observation orchestration over Postgres'
     const process = await observe(flow);
     await process({ ...envelope, projectId: 'project-2' });
     const scopes = await flow.db.orm.public.AuditEntry.select('projectId').all();
-    expect([...new Set(scopes.map((row) => row.projectId))]).toEqual(['project-2']);
+    expect([...new Set(scopes.map((row) => String(row.projectId)))]).toEqual(['project-2']);
     await process({
       ...envelope,
       projectId: 'project-2',

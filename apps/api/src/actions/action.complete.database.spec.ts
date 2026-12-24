@@ -51,7 +51,7 @@ describe.skipIf(!dbTestEnabled)('durable runtime completion', () => {
         completion: { ...completion.completion, actionId: 'other' },
       }),
     ).toEqual({ kind: 'uncertain' });
-    expect((await fixture.db.orm.public.ActionClaim.firstOrThrow()).state).toBe('admitted');
+    expect(String((await fixture.db.orm.public.ActionClaim.firstOrThrow()).state)).toBe('admitted');
     expect(
       (await fixture.db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).total,
     ).toBe(1);
@@ -70,7 +70,7 @@ describe.skipIf(!dbTestEnabled)('durable runtime completion', () => {
     } finally {
       append.mockRestore();
     }
-    expect((await fixture.db.orm.public.ActionClaim.firstOrThrow()).state).toBe('admitted');
+    expect(String((await fixture.db.orm.public.ActionClaim.firstOrThrow()).state)).toBe('admitted');
     expect(await fixture.repo.claim(input)).toEqual({ kind: 'uncertain' });
     expect(await fixture.repo.claim(await fixture.input('next'))).toEqual({
       kind: 'denied',

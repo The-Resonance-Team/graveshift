@@ -267,7 +267,7 @@ describe.skipIf(!dbTestEnabled)('audited fix commands', () => {
       }),
     );
     const rows = await fixture.db.orm.public.AuditEntry.select('eventKey').all();
-    expect(rows.map((row) => row.eventKey)).toEqual(['fix:attempt-1:fix_now:outcome']);
+    expect(rows.map((row) => String(row.eventKey))).toEqual(['fix:attempt-1:fix_now:outcome']);
   });
 
   test('a triage that starts no attempt writes no outcome entry', async () => {

@@ -32,12 +32,12 @@ const build = (): AuditEntry[] => {
 const toRow = (entry: AuditEntry): AuditRow => ({
   seq: entry.seq,
   at: new Date(entry.at),
-  actor: entry.actor,
-  eventType: entry.type,
-  incidentId: entry.incidentId ?? null,
+  actor: entry.actor as AuditRow['actor'],
+  eventType: entry.type as AuditRow['eventType'],
+  incidentId: (entry.incidentId ?? null) as AuditRow['incidentId'],
   payload: entry.payload as AuditRow['payload'],
-  prevHash: entry.prevHash,
-  hash: entry.hash,
+  prevHash: entry.prevHash as AuditRow['prevHash'],
+  hash: entry.hash as AuditRow['hash'],
 });
 
 /** A repository over a fixed row list. No database is used. */
@@ -74,7 +74,7 @@ describe('AuditRepo.verifyChain (pure)', () => {
 
   test('detects an edited field', async () => {
     const rows = build().map(toRow);
-    rows[1] = { ...rows[1]!, actor: 'attacker' };
+    rows[1] = { ...rows[1]!, actor: 'attacker' as AuditRow['actor'] };
     expect(await repoOver(rows).verifyChain(PROJECT)).toMatchObject({
       ok: false,
       brokenAtSeq: 2,

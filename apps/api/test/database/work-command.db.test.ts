@@ -44,7 +44,7 @@ describe.skipIf(!dbTestEnabled)('Postgres WorkCommand foundation', () => {
         commandId: command.commandId,
       }).first(),
     ).toEqual(original);
-    expect(original.requestHash).toBe(command.requestHash);
+    expect(String(original.requestHash)).toBe(command.requestHash);
     expect(original.result).toEqual(command.result);
     expect(original.workVersion).toBe(7);
   });
@@ -72,7 +72,7 @@ describe.skipIf(!dbTestEnabled)('Postgres WorkCommand foundation', () => {
       workItemId: 'work-2',
       requestHash: 'other-project',
     });
-    expect(other.commandId).toBe(command.commandId);
+    expect(String(other.commandId)).toBe(command.commandId);
     expect(await db.orm.public.WorkCommand.aggregate((a) => ({ total: a.count() }))).toEqual({
       total: 2,
     });

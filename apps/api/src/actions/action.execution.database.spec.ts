@@ -76,7 +76,9 @@ describe.skipIf(!dbTestEnabled)('runtime executor with durable API claims', () =
       });
       expect(first.calls).toEqual(['k8s:fixture/api']);
       expect(restarted.calls).toEqual([]);
-      expect((await fixture.db.orm.public.ActionClaim.firstOrThrow()).state).toBe('admitted');
+      expect(String((await fixture.db.orm.public.ActionClaim.firstOrThrow()).state)).toBe(
+        'admitted',
+      );
     } finally {
       await client.onModuleDestroy();
     }
