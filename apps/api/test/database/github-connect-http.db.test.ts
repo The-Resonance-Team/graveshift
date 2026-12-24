@@ -1,3 +1,4 @@
+import { all } from '@prisma/orm-postgres/orm-client';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
@@ -75,13 +76,18 @@ describe.skipIf(!dbTestEnabled)('GitHub Account authorization over HTTP', () => 
   beforeEach(async () => {
     verify.mockClear();
     await resetDatabase(db);
-    const account = await db.account.create({
-      data: { email: 'member@example.test', passwordHash: 'fixture', mustChangePassword: false },
+    const account = await db.orm.public.Account.create({
+      email: 'member@example.test',
+      passwordHash: 'fixture',
+      mustChangePassword: false,
     });
-    const org = await db.organization.create({ data: { name: 'Org', slug: 'org' } });
-    await db.membership.create({ data: { accountId: account.id, orgId: org.id, role: 'member' } });
-    await db.project.create({
-      data: { projectId: '1001', orgId: org.id, name: 'Project', slug: 'project' },
+    const org = await db.orm.public.Organization.create({ name: 'Org', slug: 'org' });
+    await db.orm.public.Membership.create({ accountId: account.id, orgId: org.id, role: 'member' });
+    await db.orm.public.Project.create({
+      projectId: '1001',
+      orgId: org.id,
+      name: 'Project',
+      slug: 'project',
     });
     token = await app.get(JwtService).signAsync(
       { sub: account.id },
@@ -111,20 +117,20 @@ describe.skipIf(!dbTestEnabled)('GitHub Account authorization over HTTP', () => 
       .set('authorization', `Bearer ${token}`)
       .expect(403);
 
-    const repository = await db.githubRepository.create({
-      data: {
-        projectId: '1001',
-        githubId: '12345',
-        installationId: '98765',
-        fullName: 'example/repo',
-        private: false,
-        accessible: false,
-        autoIssues: true,
-        publicConfirmed: true,
-      },
+    const repository = await db.orm.public.GithubRepository.create({
+      projectId: '1001',
+      githubId: '12345',
+      installationId: '98765',
+      fullName: 'example/repo',
+      private: false,
+      accessible: false,
+      autoIssues: true,
+      publicConfirmed: true,
     });
-    await db.githubServiceLink.create({
-      data: { projectId: '1001', service: 'api', repositoryId: repository.id },
+    await db.orm.public.GithubServiceLink.create({
+      projectId: '1001',
+      service: 'api',
+      repositoryId: repository.id,
     });
     const response = await request(app.getHttpServer())
       .get('/api/github/repositories?projectId=1001')
@@ -155,7 +161,9 @@ describe.skipIf(!dbTestEnabled)('GitHub Account authorization over HTTP', () => 
       .set('authorization', `Bearer ${token}`)
       .send({ ...body, projectId: '9999' })
       .expect(403);
-    expect(await db.githubAuthState.count()).toBe(0);
+    expect(await db.orm.public.GithubAuthState.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 0,
+    });
     expect(verify).not.toHaveBeenCalled();
   });
 
@@ -179,8 +187,11 @@ describe.skipIf(!dbTestEnabled)('GitHub Account authorization over HTTP', () => 
       expect(callback.headers['cache-control']).toBe('no-store');
       expect(callback.headers['referrer-policy']).toBe('no-referrer');
       expect(
-        await db.githubRepository.count({ where: { projectId: '1001', accessible: true } }),
-      ).toBe(1);
+        await db.orm.public.GithubRepository.where({
+          projectId: '1001',
+          accessible: true,
+        }).aggregate((a) => ({ total: a.count() })),
+      ).toEqual({ total: 1 });
       await request(app.getHttpServer())
         .get('/api/github/callback')
         .query({ state, code: 'fixture-code' })
@@ -201,9 +212,13 @@ describe.skipIf(!dbTestEnabled)('GitHub Account authorization over HTTP', () => 
       .get('/api/github/callback')
       .query({ state, code: 'fixture-code', iss: 'https://foreign.example' })
       .expect(422);
-    expect(await db.githubAuthState.count()).toBe(1);
+    expect(await db.orm.public.GithubAuthState.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
     expect(verify).not.toHaveBeenCalled();
-    expect(await db.githubRepository.count()).toBe(0);
+    expect(await db.orm.public.GithubRepository.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 0,
+    });
   });
 
   test('revoking membership before the callback prevents any GitHub access or link', async () => {
@@ -214,12 +229,14 @@ describe.skipIf(!dbTestEnabled)('GitHub Account authorization over HTTP', () => 
       .expect(200);
     const state = new URL(start.body.authorizationUrl).searchParams.get('state');
     if (!state) throw new Error('Missing state');
-    await db.membership.deleteMany();
+    await db.orm.public.Membership.where(all()).deleteAll();
     await request(app.getHttpServer())
       .get('/api/github/callback')
       .query({ state, code: 'fixture-code' })
       .expect(403);
     expect(verify).not.toHaveBeenCalled();
-    expect(await db.githubRepository.count()).toBe(0);
+    expect(await db.orm.public.GithubRepository.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 0,
+    });
   });
 });

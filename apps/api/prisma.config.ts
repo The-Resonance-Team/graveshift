@@ -1,16 +1,14 @@
-import 'dotenv/config';
-import { defineConfig } from 'prisma/config';
+import { config } from 'dotenv';
+import { defineConfig as ormConfig } from '@prisma/orm-postgres/config';
+import { definePrismaConfig } from 'prisma/config';
 
-// The connection string lives here and in the environment, never in schema.prisma.
-export default defineConfig({
-  schema: 'prisma',
-  datasource: {
-    url: process.env.DATABASE_URL ?? '',
-    ...(process.env.SHADOW_DATABASE_URL
-      ? { shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL }
-      : {}),
-  },
-  migrations: {
-    path: 'prisma/migrations',
-  },
+// Load the workspace-root .env when the CLI runs from apps/api.
+config({ path: new URL('../../.env', import.meta.url).pathname });
+
+export default definePrismaConfig({
+  orm: ormConfig({
+    contract: './src/prisma/contract.prisma',
+    db: { connection: process.env.DATABASE_URL ?? '' },
+    migrations: { dir: 'migrations' },
+  }),
 });

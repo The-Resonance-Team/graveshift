@@ -82,7 +82,9 @@ describe.skipIf(!dbTestEnabled)('daemon Work orchestration', () => {
     ]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
-    expect(await flow.db.fixAttempt.count()).toBe(1);
+    expect(await flow.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
     expect(flow.platform.models).toHaveLength(1);
     expect(flow.platform.recording.writes.length).toBeGreaterThan(0);
   });

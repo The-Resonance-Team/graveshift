@@ -1,5 +1,4 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 
 import { IDENTITY_REPO, type IdentityRepo } from '../identity/identity.types';
 import type {
@@ -57,7 +56,14 @@ export class DeploysService {
       return { record, created: true };
     } catch (error) {
       // A concurrent redeploy can win the unique key between the lookup and the insert.
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+      if (
+        !(
+          typeof error === 'object' &&
+          error !== null &&
+          'sqlState' in error &&
+          error.sqlState === '23505'
+        )
+      ) {
         throw error;
       }
       const winner = await this.repo.findByDeployment(projectId, dto.deploymentId, dto.environment);

@@ -1,11 +1,13 @@
-import type { Prisma } from '@prisma/client';
+import type { Models } from '../prisma/contract.d.js';
 
-export const ACTION_CLAIM_SELECT = {
-  tokenId: true,
-  actionId: true,
-  requestHash: true,
-  service: true,
-  incidentId: true,
-  state: true,
-  result: true,
-} satisfies Prisma.ActionClaimSelect;
+export const ACTION_CLAIM_SELECT = [
+  'tokenId',
+  'actionId',
+  'requestHash',
+  'service',
+  'incidentId',
+  'state',
+  'result',
+] as const satisfies readonly (keyof Models.public_ActionClaim)[];
+
+export type ActionClaimRow = Pick<Models.public_ActionClaim, (typeof ACTION_CLAIM_SELECT)[number]>;

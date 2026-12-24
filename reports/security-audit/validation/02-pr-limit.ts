@@ -161,9 +161,9 @@ const tx = {
       where: { projectId_commandId: { projectId: string; commandId: string } };
     }) => state.commands.get(where.projectId_commandId.commandId) ?? null,
   },
-  // databaseNow(tx) uses tx.$queryRaw as a tagged template.
-  $queryRaw: (_strings: TemplateStringsArray, ..._values: unknown[]) =>
-    Promise.resolve([{ at: NOW }]),
+  // databaseNow(tx) reads the database clock through the raw SQL lane.
+  raw: { sql: () => ({ returnsRow: () => ({ build: () => ({}) }) }) },
+  query: () => Promise.resolve([{ at: NOW }]),
 };
 
 const auditEvents: unknown[] = [];

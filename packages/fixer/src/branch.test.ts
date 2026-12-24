@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { assertBranchPrefix, BranchError, branchRef } from './branch';
 import { publicationText } from './open-pr';

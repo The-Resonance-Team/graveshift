@@ -1,24 +1,23 @@
-import type { Prisma } from '@prisma/client';
+import type { Models } from '../prisma/contract.d.js';
 
-const metadata = {
-  id: true,
-  kind: true,
-  name: true,
-  scopes: true,
-  service: true,
-  createdAt: true,
-  expiresAt: true,
-  revokedAt: true,
-  expirationAuditedAt: true,
-} satisfies Prisma.CredentialSelect;
+const metadata = [
+  'id',
+  'kind',
+  'name',
+  'scopes',
+  'service',
+  'createdAt',
+  'expiresAt',
+  'revokedAt',
+  'expirationAuditedAt',
+] as const satisfies readonly (keyof Models.public_Credential)[];
 
-export const CREDENTIAL_SELECT = {
-  metadata,
-  verify: {
-    ...metadata,
-    projectId: true,
-    clientId: true,
-    prefix: true,
-    hash: true,
-  } satisfies Prisma.CredentialSelect,
-};
+const verify = [
+  ...metadata,
+  'projectId',
+  'clientId',
+  'prefix',
+  'hash',
+] as const satisfies readonly (keyof Models.public_Credential)[];
+
+export const CREDENTIAL_SELECT = { metadata, verify };

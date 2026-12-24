@@ -1,23 +1,22 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, test } from 'bun:test';
-import { ConfigService } from '@nestjs/config';
-import { Prisma } from '@prisma/client';
 import type { AuditDraft } from '@graveshift/core';
 
 import { AuditRepo } from '../../src/audit/audit.repo';
 import { PrismaCredentialRepo } from '../../src/auth/repo/credential.repo';
 import { CredentialService } from '../../src/auth/services/credential.service';
 import { CreateCredentialDto } from '../../src/auth/dto/create-credential.dto';
+import type { AuditTransaction } from '../../src/audit/audit.sink';
 import { PrismaService } from '../../src/infra/prisma.service';
 import { TEST_CONFIG } from '../fakes/auth-test-config';
 import { testDatabaseUrl } from './fixtures';
 
 // Uses the same isolated-run guard as every other database test. The harness
 // gives each run a unique database name.
-const url = testDatabaseUrl();
-const first = new PrismaService(new ConfigService({ DATABASE_URL: url }));
-const second = new PrismaService(new ConfigService({ DATABASE_URL: url }));
+testDatabaseUrl();
+const first = new PrismaService();
+const second = new PrismaService();
 const audit = new AuditRepo(first);
 const otherAudit = new AuditRepo(second);
 const repo = new PrismaCredentialRepo(first, audit);
@@ -66,14 +65,18 @@ describe('PostgreSQL credential and audit persistence', () => {
     expect(rejected).toHaveLength(10);
     for (const result of rejected)
       if (result.status === 'rejected') expect(result.reason.status).toBe(409);
-    expect(await first.credential.count({ where: { projectId: owner.projectId } })).toBe(10);
+    expect(
+      await first.orm.public.Credential.where({ projectId: owner.projectId })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total),
+    ).toBe(10);
     expect(await audit.verifyChain(owner.projectId)).toEqual({ ok: true, length: 10 });
   });
 
   test('audit failure rolls back a credential write', async () => {
     class FailingAudit extends AuditRepo {
       override async appendInTx(
-        _tx: Prisma.TransactionClient,
+        _tx: AuditTransaction,
         _projectId: string,
         _input: AuditDraft,
       ): Promise<never> {
@@ -86,15 +89,18 @@ describe('PostgreSQL credential and audit persistence', () => {
       TEST_CONFIG,
     );
     await expect(failing.issue(dto(), owner)).rejects.toThrow('test audit write failed');
-    expect(await first.credential.count({ where: { projectId: owner.projectId } })).toBe(0);
+    expect(
+      await first.orm.public.Credential.where({ projectId: owner.projectId })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total),
+    ).toBe(0);
   });
 
   test('records expiry once, including when two instances observe it', async () => {
     const owner = principal();
     const issued = await service.issue(dto(), owner);
-    await first.credential.update({
-      where: { id: issued.id },
-      data: { expiresAt: new Date('2020-01-01T00:00:00.000Z') },
+    await first.orm.public.Credential.where({ id: issued.id }).updateFirst({
+      expiresAt: new Date('2020-01-01T00:00:00.000Z'),
     });
     const attempts = await Promise.allSettled([
       service.verify(issued.value),
@@ -113,10 +119,11 @@ describe('PostgreSQL credential and audit persistence', () => {
     const owner = principal();
     await service.issue(dto(), owner);
     await expect(
-      Promise.resolve(
-        first.$executeRaw(
-          Prisma.sql`UPDATE audit_entries SET actor = 'changed' WHERE project_id = ${owner.projectId}`,
-        ),
+      first.client.execute(
+        first.client.raw
+          .sql`UPDATE audit_entries SET actor = 'changed' WHERE project_id = ${owner.projectId}`
+          .affectedCount()
+          .build(),
       ),
     ).rejects.toThrow('append-only');
     expect(await audit.verifyChain(owner.projectId)).toEqual({ ok: true, length: 1 });
@@ -126,10 +133,10 @@ describe('PostgreSQL credential and audit persistence', () => {
     const owner = principal();
     await service.issue(dto(), owner);
     await expect(
-      Promise.resolve(
-        first.$executeRaw(
-          Prisma.sql`DELETE FROM audit_entries WHERE project_id = ${owner.projectId}`,
-        ),
+      first.client.execute(
+        first.client.raw.sql`DELETE FROM audit_entries WHERE project_id = ${owner.projectId}`
+          .affectedCount()
+          .build(),
       ),
     ).rejects.toThrow('append-only');
     expect(await audit.verifyChain(owner.projectId)).toEqual({ ok: true, length: 1 });
@@ -146,7 +153,7 @@ describe('PostgreSQL credential and audit persistence', () => {
     // A restart drops every connection and builds a new client, as a new API process does.
     // This proves the data is in PostgreSQL and not in client memory.
     // It does not start a new process.
-    const restarted = new PrismaService(new ConfigService({ DATABASE_URL: url }));
+    const restarted = new PrismaService();
     try {
       const reborn = new AuditRepo(restarted);
       expect(await reborn.list(owner.projectId)).toEqual([appended]);

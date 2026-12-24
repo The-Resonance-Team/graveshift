@@ -62,12 +62,13 @@ describe.skipIf(!dbTestEnabled)('Postgres pending triage command fencing', () =>
             assignee,
           },
         );
-        expect(await fresh.fixAttempt.count()).toBe(0);
-        const receipt = await fresh.workCommand.findUniqueOrThrow({
-          where: {
-            projectId_commandId: { projectId: 'project-1', commandId: 'automatic-command' },
-          },
-        });
+        expect(
+          (await fresh.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+        ).toBe(0);
+        const receipt = await fresh.orm.public.WorkCommand.where({
+          projectId: 'project-1',
+          commandId: 'automatic-command',
+        }).firstOrThrow();
         expect(receipt.workVersion).toBe(1);
       } finally {
         await fresh.onModuleDestroy();
@@ -93,7 +94,9 @@ describe.skipIf(!dbTestEnabled)('Postgres pending triage command fencing', () =>
       kind: 'claimed',
       attempt: { trigger: 'auto_fix', agent: 'automatic' },
     });
-    expect(await fixture.db.fixAttempt.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('a newer assignment between pending replay and claim still blocks the old command', async () => {
@@ -116,7 +119,9 @@ describe.skipIf(!dbTestEnabled)('Postgres pending triage command fencing', () =>
       }),
     ).rejects.toMatchObject({ code: 'STATE_CHANGED', status: 409 });
     expect((await fixture.read()).item.assignee).toBe('needs_human');
-    expect(await fixture.db.fixAttempt.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
   });
 
   test('initial assignment version zero rejects a fresh daemon read after Human triage', async () => {
@@ -139,7 +144,9 @@ describe.skipIf(!dbTestEnabled)('Postgres pending triage command fencing', () =>
       }),
     ).rejects.toMatchObject({ code: 'STATE_CHANGED', status: 409 });
     expect((await fixture.read()).item.assignee).toBe('needs_human');
-    expect(await fixture.db.fixAttempt.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
   });
 
   test('initial assignment pins only the save and retains that precondition in command identity', async () => {

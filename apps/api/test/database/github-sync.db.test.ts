@@ -40,31 +40,38 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
 
   beforeEach(async () => {
     await resetDatabase(db);
-    const org = await db.organization.create({ data: { name: 'Sync', slug: 'sync' } });
-    await db.project.create({
-      data: { projectId: '1001', orgId: org.id, name: 'Sync', slug: 'sync' },
+    const org = await db.orm.public.Organization.create({ name: 'Sync', slug: 'sync' });
+    await db.orm.public.Project.create({
+      projectId: '1001',
+      orgId: org.id,
+      name: 'Sync',
+      slug: 'sync',
     });
-    const account = await db.account.create({
-      data: { email: 'sync@example.test', passwordHash: 'fixture', mustChangePassword: false },
+    const account = await db.orm.public.Account.create({
+      email: 'sync@example.test',
+      passwordHash: 'fixture',
+      mustChangePassword: false,
     });
     accountId = account.id;
-    await db.membership.create({ data: { accountId, orgId: org.id, role: 'member' } });
-    await db.workItem.create({
-      data: { ...workItemData('1001', 'work-1'), service: 'api', diagnosis },
+    await db.orm.public.Membership.create({ accountId, orgId: org.id, role: 'member' });
+    await db.orm.public.WorkItem.create({
+      ...workItemData('1001', 'work-1'),
+      service: 'api',
+      diagnosis: diagnosis as never,
     });
-    const repository = await db.githubRepository.create({
-      data: {
-        projectId: '1001',
-        githubId: '12345',
-        installationId: '98765',
-        fullName: 'team/api',
-        private: false,
-        accessible: true,
-      },
+    const repository = await db.orm.public.GithubRepository.create({
+      projectId: '1001',
+      githubId: '12345',
+      installationId: '98765',
+      fullName: 'team/api',
+      private: false,
+      accessible: true,
     });
     repositoryId = repository.id;
-    await db.githubServiceLink.create({
-      data: { projectId: '1001', service: 'api', repositoryId },
+    await db.orm.public.GithubServiceLink.create({
+      projectId: '1001',
+      service: 'api',
+      repositoryId,
     });
     client = {
       findIssueByMarker: mock<GithubSyncClient['findIssueByMarker']>(async () => undefined),
@@ -104,11 +111,13 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
 
   test('automatic issues are opt-in and public repositories need explicit confirmation', async () => {
     const ensure = () =>
-      db.$transaction((tx) =>
+      db.transaction((tx) =>
         service.ensureInTx(tx, { projectId: '1001', item: item(), diagnosis }),
       );
     await ensure();
-    expect(await db.githubIssueLink.count()).toBe(0);
+    expect(await db.orm.public.GithubIssueLink.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 0,
+    });
     await expect(
       service.settings(accountId, {
         projectId: '1001',
@@ -124,13 +133,15 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
       confirmPublic: true,
     });
     await ensure();
-    expect(await db.githubIssueLink.count()).toBe(1);
-    const pending = await db.githubIssueLink.findFirstOrThrow();
+    expect(await db.orm.public.GithubIssueLink.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
+    const pending = await db.orm.public.GithubIssueLink.firstOrThrow();
     expect(pending.issueBody).not.toContain('raw log evidence');
     await service.processPending();
     await service.processPending();
     expect(client.createIssue).toHaveBeenCalledTimes(1);
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({
       issueNumber: 42,
       state: 'open',
     });
@@ -143,7 +154,7 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
       autoIssues: true,
       confirmPublic: true,
     });
-    await db.$transaction((tx) =>
+    await db.transaction((tx) =>
       service.ensureInTx(tx, { projectId: '1001', item: item(), diagnosis }),
     );
     client.findIssueByMarker.mockResolvedValue({
@@ -152,7 +163,7 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
     });
     await service.processPending();
     expect(client.createIssue).not.toHaveBeenCalled();
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({ issueNumber: 43 });
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({ issueNumber: 43 });
   });
 
   test('PR comments and desired issue state are idempotent', async () => {
@@ -162,11 +173,11 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
       autoIssues: true,
       confirmPublic: true,
     });
-    await db.$transaction((tx) =>
+    await db.transaction((tx) =>
       service.ensureInTx(tx, { projectId: '1001', item: item(), diagnosis }),
     );
     await service.processPending();
-    await db.$transaction((tx) =>
+    await db.transaction((tx) =>
       service.recordPrInTx(tx, '1001', 'work-1', {
         repo: 'team/api',
         number: 3,
@@ -182,7 +193,7 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
     await service.processPending();
     await service.processPending();
     expect(client.updateIssue).toHaveBeenCalledWith('team/api', 98765, 42, 'closed');
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({
       state: 'closed',
       desiredState: null,
       prNumber: 3,
@@ -196,13 +207,17 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
       autoIssues: true,
       confirmPublic: true,
     });
-    await db.$transaction((tx) =>
+    await db.transaction((tx) =>
       service.ensureInTx(tx, { projectId: '1001', item: item(), diagnosis }),
     );
-    await db.githubRepository.update({ where: { id: repositoryId }, data: { accessible: false } });
+    await db.orm.public.GithubRepository.where({ id: repositoryId }).updateFirst({
+      accessible: false,
+    });
     await service.processPending();
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({ state: 'blocked' });
-    await db.githubRepository.update({ where: { id: repositoryId }, data: { accessible: true } });
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({ state: 'blocked' });
+    await db.orm.public.GithubRepository.where({ id: repositoryId }).updateFirst({
+      accessible: true,
+    });
     await service.settings(accountId, {
       projectId: '1001',
       service: 'api',
@@ -210,7 +225,7 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
       confirmPublic: true,
     });
     await service.processPending();
-    expect(await db.githubIssueLink.findFirstOrThrow()).toMatchObject({
+    expect(await db.orm.public.GithubIssueLink.firstOrThrow()).toMatchObject({
       state: 'open',
       issueNumber: 42,
     });
@@ -223,11 +238,15 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
       autoIssues: true,
       confirmPublic: true,
     });
-    await db.workItem.create({
-      data: { ...workItemData('1001', 'work-outage'), service: 'api', diagnosis },
+    await db.orm.public.WorkItem.create({
+      ...workItemData('1001', 'work-outage'),
+      service: 'api',
+      diagnosis: diagnosis as never,
     });
-    await db.githubRepository.update({ where: { id: repositoryId }, data: { accessible: false } });
-    await db.$transaction((tx) =>
+    await db.orm.public.GithubRepository.where({ id: repositoryId }).updateFirst({
+      accessible: false,
+    });
+    await db.transaction((tx) =>
       service.ensureInTx(tx, {
         projectId: '1001',
         item: { ...item(), id: 'work-outage' },
@@ -235,13 +254,16 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
       }),
     );
     expect(
-      await db.githubIssueLink.findUniqueOrThrow({
-        where: { projectId_workItemId: { projectId: '1001', workItemId: 'work-outage' } },
-      }),
+      await db.orm.public.GithubIssueLink.where({
+        projectId: '1001',
+        workItemId: 'work-outage',
+      }).first(),
     ).toMatchObject({ state: 'blocked' });
     expect(client.createIssue).not.toHaveBeenCalled();
 
-    await db.githubRepository.update({ where: { id: repositoryId }, data: { accessible: true } });
+    await db.orm.public.GithubRepository.where({ id: repositoryId }).updateFirst({
+      accessible: true,
+    });
     await service.settings(accountId, {
       projectId: '1001',
       service: 'api',
@@ -250,9 +272,10 @@ describe.skipIf(!dbTestEnabled)('durable GitHub issue and PR synchronization', (
     });
     await service.processPending();
     expect(
-      await db.githubIssueLink.findUniqueOrThrow({
-        where: { projectId_workItemId: { projectId: '1001', workItemId: 'work-outage' } },
-      }),
+      await db.orm.public.GithubIssueLink.where({
+        projectId: '1001',
+        workItemId: 'work-outage',
+      }).first(),
     ).toMatchObject({ state: 'open', issueNumber: 42 });
   });
 });

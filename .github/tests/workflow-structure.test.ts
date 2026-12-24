@@ -55,7 +55,7 @@ describe('CI workflows', () => {
     const dockerfile = readFileSync(join(root, 'deploy/compose/bun.Dockerfile'), 'utf8');
     const example = readFileSync(join(root, 'examples/haunted-candy-shop/Dockerfile'), 'utf8');
 
-    expect(packageJson.packageManager).toMatch(/^bun@\d+\.\d+\.\d+-canary\.\d+\.\d+$/);
+    expect(packageJson.packageManager).toMatch(/^bun@\d+\.\d+\.\d+(-canary\.\d+\.\d+)?$/);
     expect(setup).toContain('packageManager');
     expect(setup).toContain('bun --revision');
     expect(setup).toContain('--no-script');

@@ -1,6 +1,7 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '@prisma/client';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../../prisma/contract.d.js';
 import type { Diagnosis, WorkItem } from '@graveshift/core';
 
 import type { RootEnv } from '../../config/env.schema';
@@ -40,14 +41,14 @@ export class GithubSyncService implements OnModuleInit, OnModuleDestroy {
   }
 
   ensureInTx(
-    tx: Prisma.TransactionClient,
+    tx: PostgresTransactionContext<Contract>,
     input: { projectId: string; item: WorkItem; diagnosis: Diagnosis },
   ): Promise<void> {
     return this.repo.ensureInTx(tx, input);
   }
 
   recordPrInTx(
-    tx: Prisma.TransactionClient,
+    tx: PostgresTransactionContext<Contract>,
     projectId: string,
     workItemId: string,
     pr: Parameters<GithubSyncRepo['recordPrInTx']>[3],
@@ -149,13 +150,14 @@ export class GithubSyncService implements OnModuleInit, OnModuleDestroy {
         await this.repo.releaseState(link.id);
         return;
       }
+      const state = String(desiredState) as 'open' | 'closed';
       await this.client.updateIssue(
         link.repository.fullName,
         Number(link.repository.installationId),
         link.issueNumber,
-        desiredState,
+        state,
       );
-      await this.repo.completeState(link.id, desiredState);
+      await this.repo.completeState(link.id, state);
     } catch {
       await this.repo.releaseState(link.id);
     }

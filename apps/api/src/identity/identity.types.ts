@@ -1,4 +1,7 @@
-import type { MembershipRole, Prisma } from '@prisma/client';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
+import type { db } from '../prisma/db';
+type MembershipRole = typeof db.nativeEnums.public.MembershipRole.Value;
 
 export const IDENTITY_REPO = Symbol('IDENTITY_REPO');
 export const ACCOUNT_AUTH = Symbol('ACCOUNT_AUTH');
@@ -81,7 +84,7 @@ export interface AccountPrincipal {
 export interface IdentityRepo {
   /** Lock the Account, Membership and Project until a tenant-owned transaction commits. */
   lockMemberProject(
-    tx: Prisma.TransactionClient,
+    tx: PostgresTransactionContext<Contract>,
     accountId: string,
     projectId: string,
   ): Promise<boolean>;

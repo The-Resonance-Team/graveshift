@@ -110,7 +110,9 @@ describe.skipIf(!dbTestEnabled)('verified Haunting to durable Work item ingress'
     ]);
     expect(results.filter((result) => result.created)).toHaveLength(1);
     expect(results[0]?.item.id).toBe(results[1]?.item.id);
-    expect(await fixture.db.workItem.count()).toBe(2);
+    expect(
+      (await fixture.db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(2);
     expect(
       (await fixture.audit.list('project-1')).filter((entry) => entry.type === 'work.created'),
     ).toHaveLength(1);
@@ -155,7 +157,9 @@ describe.skipIf(!dbTestEnabled)('verified Haunting to durable Work item ingress'
         },
       }),
     ).rejects.toMatchObject({ code: 'STATE_CHANGED' });
-    expect(await fixture.db.fixAttempt.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
   });
 
   test('creation redelivery retains an active attempt and its known Exorcism', async () => {
@@ -198,7 +202,9 @@ describe.skipIf(!dbTestEnabled)('verified Haunting to durable Work item ingress'
     const before = await fixture.repo.read(ref);
     expect(await service.fromHaunting(input)).toEqual({ created: false, item: before.item });
     expect(await fixture.repo.read(ref)).toEqual(before);
-    expect(await fixture.db.fixAttempt.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('the creation audit failure rolls back the Work item', async () => {
@@ -228,7 +234,9 @@ describe.skipIf(!dbTestEnabled)('verified Haunting to durable Work item ingress'
       code: 'PROJECT_FORBIDDEN',
       status: 403,
     });
-    expect(await fixture.db.workItem.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('no matching Agent creates a Human assignment with auto-fix disabled', async () => {
@@ -246,6 +254,8 @@ describe.skipIf(!dbTestEnabled)('verified Haunting to durable Work item ingress'
         assignee: 'needs_human',
       },
     });
-    expect(await fixture.db.fixAttempt.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
   });
 });

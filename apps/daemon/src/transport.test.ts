@@ -1,3 +1,4 @@
+import { all } from '@prisma/orm-postgres/orm-client';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -118,11 +119,16 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
   /** The real InternalConfigController, backed by a seeded daemon grant. */
   async function configApi(db: PrismaService) {
     const identity = new PrismaIdentityRepo(db);
-    const org = await db.organization.create({
-      data: { id: 'config-org', name: 'Config', slug: 'config' },
+    const org = await db.orm.public.Organization.create({
+      id: 'config-org',
+      name: 'Config',
+      slug: 'config',
     });
-    await db.project.create({
-      data: { projectId: '12345', orgId: org.id, name: 'Config', slug: 'config' },
+    await db.orm.public.Project.create({
+      projectId: '12345',
+      orgId: org.id,
+      name: 'Config',
+      slug: 'config',
     });
     await identity.addGrant({
       id: crypto.randomUUID(),
@@ -189,29 +195,32 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
       }),
     );
     expect(ack).toEqual({ callId: 'call-1' });
-    expect(await db.auditEntry.findMany({ select: { eventKey: true } })).toEqual([
-      { eventKey: 'gateway:call-1' },
+    expect(await db.orm.public.AuditEntry.select('eventKey').all()).toEqual([
+      { eventKey: 'gateway:call-1' as never },
     ]);
   });
 
   test('a stored Project link selects the repository and lost access stops selection', async () => {
     const { db, platform } = await make();
-    const org = await db.organization.create({ data: { name: 'Links', slug: 'links' } });
-    await db.project.create({
-      data: { projectId: caller.projectId, orgId: org.id, name: 'Links', slug: 'links' },
+    const org = await db.orm.public.Organization.create({ name: 'Links', slug: 'links' });
+    await db.orm.public.Project.create({
+      projectId: caller.projectId,
+      orgId: org.id,
+      name: 'Links',
+      slug: 'links',
     });
-    const repository = await db.githubRepository.create({
-      data: {
-        projectId: caller.projectId,
-        githubId: '12345',
-        installationId: '98765',
-        fullName: 'team/grave',
-        private: true,
-        accessible: true,
-      },
+    const repository = await db.orm.public.GithubRepository.create({
+      projectId: caller.projectId,
+      githubId: '12345',
+      installationId: '98765',
+      fullName: 'team/grave',
+      private: true,
+      accessible: true,
     });
-    await db.githubServiceLink.create({
-      data: { projectId: caller.projectId, service: 'checkout', repositoryId: repository.id },
+    await db.orm.public.GithubServiceLink.create({
+      projectId: caller.projectId,
+      service: 'checkout',
+      repositoryId: repository.id,
     });
     await platform.seedHaunting();
     const global = {
@@ -222,11 +231,15 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
     const result = await contextClient(createDaemonApi(platform.api), global)(caller, snapshot);
     expect(result.repo.repo).toBe('team/grave');
     expect(result.installationId).toBe(98765);
-    await db.githubRepository.update({ where: { id: repository.id }, data: { accessible: false } });
+    await db.orm.public.GithubRepository.where({ id: repository.id }).updateFirst({
+      accessible: false,
+    });
     await expect(
       contextClient(createDaemonApi(platform.api), global)(caller, snapshot),
     ).rejects.toMatchObject({ failure: 'invalid_context' });
-    expect(await db.githubServiceLink.count()).toBe(1);
+    expect(await db.orm.public.GithubServiceLink.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 
   test('context maps the real Grave and rejects invalid or unavailable facts', async () => {
@@ -242,7 +255,7 @@ describe.skipIf(!dbTestEnabled)('daemon private seams over the real platform', (
     ).rejects.toMatchObject({
       failure: 'invalid_context',
     });
-    await db.haunting.deleteMany();
+    await db.orm.public.Haunting.where(all()).deleteAll();
     await expect(
       contextClient(createDaemonApi(platform.api), policy)(caller, snapshot),
     ).rejects.toMatchObject({

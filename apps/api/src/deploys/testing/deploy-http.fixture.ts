@@ -59,12 +59,10 @@ export function setupDeployDatabase(): void {
   });
   beforeEach(async () => {
     await resetDatabase(db);
-    await db.organization.createMany({
-      data: [
-        { id: ORG_A, name: 'Alpha', slug: 'alpha' },
-        { id: ORG_B, name: 'Beta', slug: 'beta' },
-      ],
-    });
+    await db.orm.public.Organization.createAll([
+      { id: ORG_A, name: 'Alpha', slug: 'alpha' },
+      { id: ORG_B, name: 'Beta', slug: 'beta' },
+    ]);
     const projects = [
       ['1001', ORG_A, 'First', 'first'],
       ['1002', ORG_A, 'Second', 'second'],
@@ -72,7 +70,7 @@ export function setupDeployDatabase(): void {
     ] as const;
     await Promise.all(
       projects.map(([projectId, orgId, name, slug]) =>
-        db.project.create({ data: { projectId, orgId, name, slug } }),
+        db.orm.public.Project.create({ projectId, orgId, name, slug }),
       ),
     );
     const clients = [

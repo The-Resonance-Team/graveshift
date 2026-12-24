@@ -44,8 +44,10 @@ export class HauntingRepo {
           deploymentId,
         },
       });
-      const where = { projectId_id: { projectId, id: view.incident.id } };
-      const row = await tx.haunting.findUnique({ where, select: HAUNTING_SELECT });
+      const where = { projectId, id: view.incident.id };
+      const row = await tx.orm.public.Haunting.where(where)
+        .select(...HAUNTING_SELECT)
+        .first();
       const prior = row ? toRecordedHaunting(row) : undefined;
       if (row && entry.seq <= appliedSeq(row)) return toRecordedHaunting(row);
       if (
@@ -58,49 +60,47 @@ export class HauntingRepo {
       const recorded = mergeRecorded(prior, view);
       const pair = openingDeploymentPair(prior, view, eventEnvironment);
       const data = hauntingData({ ...recorded, ...pair }, entry.seq);
-      const saved = await tx.haunting.upsert({
-        where,
-        create: { projectId, ...data },
-        update: data,
-        select: HAUNTING_SELECT,
+      const saved = await tx.orm.public.Haunting.select(...HAUNTING_SELECT).upsert({
+        create: { projectId, ...data } as never,
+        update: data as never,
       });
       return toRecordedHaunting(saved);
     });
   }
 
   async list(projectId: string, limit = 50): Promise<RecordedHaunting[]> {
-    const rows = await this.prisma.haunting.findMany({
-      where: { projectId },
-      orderBy: [{ openedAt: 'desc' }, { id: 'asc' }],
-      take: limit,
-      select: HAUNTING_SELECT,
-    });
+    const rows = await this.prisma.orm.public.Haunting.where({ projectId })
+      .orderBy([(m) => m.openedAt.desc(), (m) => m.id.asc()])
+      .limit(limit)
+      .select(...HAUNTING_SELECT)
+      .all();
     return rows.map(toRecordedHaunting);
   }
 
   async get(projectId: string, id: string): Promise<RecordedHaunting | undefined> {
-    const row = await this.prisma.haunting.findUnique({
-      where: { projectId_id: { projectId, id } },
-      select: HAUNTING_SELECT,
-    });
+    const row = await this.prisma.orm.public.Haunting.where({ projectId, id })
+      .select(...HAUNTING_SELECT)
+      .first();
     return row ? toRecordedHaunting(row) : undefined;
   }
 
   async context(projectId: string, service: string, diagnosisRef: string) {
-    const row = await this.prisma.haunting.findFirst({
-      where: { projectId, service, diagnosis: { path: ['id'], equals: diagnosisRef } },
-      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-      select: HAUNTING_SELECT,
-    });
+    const row = await this.prisma.orm.public.Haunting.where({ projectId, service })
+      .where((m, { fns }) =>
+        fns.eq(fns.raw`${m.diagnosis} ->> 'id'`.returns('pg/text@1'), diagnosisRef),
+      )
+      .orderBy([(m) => m.updatedAt.desc(), (m) => m.id.asc()])
+      .select(...HAUNTING_SELECT)
+      .first();
     return row ? toRecordedHaunting(row) : undefined;
   }
 
   async active(projectId: string, service: string): Promise<RecordedHaunting | null> {
-    const row = await this.prisma.haunting.findFirst({
-      where: { projectId, service, state: { notIn: ['resolved', 'dismissed'] } },
-      orderBy: [{ openedAt: 'asc' }, { id: 'asc' }],
-      select: HAUNTING_SELECT,
-    });
+    const row = await this.prisma.orm.public.Haunting.where({ projectId, service })
+      .where((m) => m.state.notIn(['resolved', 'dismissed']))
+      .orderBy([(m) => m.openedAt.asc(), (m) => m.id.asc()])
+      .select(...HAUNTING_SELECT)
+      .first();
     return row ? toRecordedHaunting(row) : null;
   }
 }

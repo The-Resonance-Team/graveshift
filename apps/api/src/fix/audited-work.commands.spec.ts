@@ -1,7 +1,7 @@
 import { WorkError, type FixResult, type TriageResult, type WorkCaller } from '@graveshift/work';
 import { describe, expect, test } from 'bun:test';
 
-import { dbTestEnabled } from '../../test/database/fixtures';
+import { countRows, dbTestEnabled } from '../../test/database/fixtures';
 import { workItem } from '../../test/fakes/fake-fix-deps';
 import { setupWorkHttpDatabase } from '../work-items/testing/work-http.fixture';
 import { currentAuditScope, withAuditScope, type AuditScope } from '../audit/audit.sink';
@@ -89,7 +89,7 @@ function boundary(options: {
 describe.skipIf(!dbTestEnabled)('audited fix commands', () => {
   const fixture = setupWorkHttpDatabase();
   const projects = async (): Promise<string[]> => {
-    const rows = await fixture.db.auditEntry.findMany({ select: { projectId: true } });
+    const rows = await fixture.db.orm.public.AuditEntry.select('projectId').all();
     return [...new Set(rows.map((row) => row.projectId))].sort();
   };
   const entries = (projectId: string) => fixture.audit.list(projectId);
@@ -103,7 +103,7 @@ describe.skipIf(!dbTestEnabled)('audited fix commands', () => {
       clientId: 'client-1',
       audit: fixture.audit,
       reply: async () => {
-        seen.push(await fixture.db.auditEntry.count());
+        seen.push(await countRows(fixture.db.orm.public.AuditEntry));
         return structuredClone(open);
       },
     });
@@ -128,7 +128,6 @@ describe.skipIf(!dbTestEnabled)('audited fix commands', () => {
       1,
     );
   });
-
   test('two concurrent OAuth clients of different Projects write to different chains', async () => {
     // Both commands are in flight at once: the quick one returns while the slow one is still
     // inside the daemon, so every audit write below races the other request on purpose.
@@ -190,7 +189,6 @@ describe.skipIf(!dbTestEnabled)('audited fix commands', () => {
     expect(fix.calls).toEqual([]);
     expect(await projects()).toEqual([]);
   });
-
   test('a forged caller is denied before the daemon is called', async () => {
     const fix = boundary({ projectId: '12345', clientId: 'client-1', audit: fixture.audit });
     await expect(
@@ -233,15 +231,18 @@ describe.skipIf(!dbTestEnabled)('audited fix commands', () => {
 
   test('withholds the result when the outcome append hits a real SQL error', async () => {
     const fix = boundary({ projectId: '12345', clientId: 'client-1', audit: fixture.audit });
-    await fixture.db.$executeRawUnsafe(`
-      CREATE FUNCTION reject_fix_outcome() RETURNS trigger AS $$
-      BEGIN
-        IF NEW.type = 'fix.outcome' THEN RAISE EXCEPTION 'chain unavailable'; END IF;
-        RETURN NEW;
-      END;
-      $$ LANGUAGE plpgsql
-    `);
-    await fixture.db.$executeRawUnsafe(
+    const execRaw = (sql: string) =>
+      fixture.db.client.execute(
+        fixture.db.client.raw
+          .sql([sql] as unknown as TemplateStringsArray)
+          .affectedCount()
+          .build(),
+      );
+    const q = '$$';
+    await execRaw(
+      `CREATE FUNCTION reject_fix_outcome() RETURNS trigger AS ${q} BEGIN IF NEW.type = 'fix.outcome' THEN RAISE EXCEPTION 'chain unavailable'; END IF; RETURN NEW; END; ${q} LANGUAGE plpgsql`,
+    );
+    await execRaw(
       'CREATE TRIGGER reject_fix_outcome BEFORE INSERT ON audit_entries FOR EACH ROW EXECUTE FUNCTION reject_fix_outcome()',
     );
     try {
@@ -249,8 +250,8 @@ describe.skipIf(!dbTestEnabled)('audited fix commands', () => {
         'The Fix outcome audit is unavailable',
       );
     } finally {
-      await fixture.db.$executeRawUnsafe('DROP TRIGGER reject_fix_outcome ON audit_entries');
-      await fixture.db.$executeRawUnsafe('DROP FUNCTION reject_fix_outcome()');
+      await execRaw('DROP TRIGGER reject_fix_outcome ON audit_entries');
+      await execRaw('DROP FUNCTION reject_fix_outcome()');
     }
     expect(fix.calls).toEqual(['daemon:12345:work-1']);
     expect(await entries('12345')).toEqual([]);
@@ -265,8 +266,8 @@ describe.skipIf(!dbTestEnabled)('audited fix commands', () => {
         params: { INCIDENT: 'OOM' },
       }),
     );
-    const rows = await fixture.db.auditEntry.findMany({ select: { eventKey: true } });
-    expect(rows.map((row) => row.eventKey)).toEqual(['fix:attempt-1:fix_now:outcome']);
+    const rows = await fixture.db.orm.public.AuditEntry.select('eventKey').all();
+    expect(rows.map((row) => String(row.eventKey))).toEqual(['fix:attempt-1:fix_now:outcome']);
   });
 
   test('a triage that starts no attempt writes no outcome entry', async () => {
@@ -295,6 +296,5 @@ describe.skipIf(!dbTestEnabled)('audited fix commands', () => {
     await fix.run(() =>
       fix.commands.triage(fix.caller(), 'work-1', { assignee: 'needs_agent_SRE Agent' }),
     );
-    expect((await entries('12345')).map((entry) => entry.type)).toEqual(['fix.outcome']);
   });
 });

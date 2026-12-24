@@ -1,3 +1,4 @@
+import { all } from '@prisma/orm-postgres/orm-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { DiagnosisSchema, IncidentSchema } from '@graveshift/core';
 
@@ -53,12 +54,16 @@ describe.skipIf(!dbTestEnabled)('Postgres recorded Haunting facts', () => {
   afterAll(async () => db.onModuleDestroy());
 
   test('all recorded read facts survive a closed client and a new client', async () => {
-    const original = await db.haunting.create({ data: { projectId: 'project-1', ...facts } });
+    const original = await db.orm.public.Haunting.create({
+      projectId: 'project-1',
+      ...facts,
+    } as never);
     await db.onModuleDestroy();
     db = await openTestDatabase();
-    const restored = await db.haunting.findUniqueOrThrow({
-      where: { projectId_id: { projectId: 'project-1', id: incident.id } },
-    });
+    const restored = await db.orm.public.Haunting.where({
+      projectId: 'project-1',
+      id: incident.id,
+    }).firstOrThrow();
     expect(restored).toEqual(original);
     expect(IncidentSchema.parse(restored.incident)).toEqual(incident);
     expect(DiagnosisSchema.parse(restored.diagnosis)).toEqual(diagnosis);
@@ -68,32 +73,38 @@ describe.skipIf(!dbTestEnabled)('Postgres recorded Haunting facts', () => {
   });
 
   test('the same Haunting id holds independent facts in two projects', async () => {
-    await db.haunting.create({ data: { projectId: 'project-1', ...facts } });
-    const other = await db.haunting.create({
-      data: { projectId: 'project-2', ...facts, state: 'resolved' },
-    });
-    await db.haunting.update({
-      where: { projectId_id: { projectId: 'project-1', id: incident.id } },
-      data: { state: 'acting', timeline: [{ type: 'acting', at }] },
-    });
+    await db.orm.public.Haunting.create({ projectId: 'project-1', ...facts } as never);
+    const other = await db.orm.public.Haunting.create({
+      projectId: 'project-2',
+      ...facts,
+      state: 'resolved',
+    } as never);
+    await db.orm.public.Haunting.where({
+      projectId: 'project-1',
+      id: incident.id,
+    }).updateFirst({ state: 'acting', timeline: [{ type: 'acting', at }] } as never);
     expect(
-      await db.haunting.findUnique({
-        where: { projectId_id: { projectId: 'project-2', id: incident.id } },
-      }),
+      await db.orm.public.Haunting.where({
+        projectId: 'project-2',
+        id: incident.id,
+      }).first(),
     ).toEqual(other);
     expect(
-      await db.haunting.findMany({ where: { projectId: 'project-1', service: 'fixture' } }),
+      await db.orm.public.Haunting.where({ projectId: 'project-1', service: 'fixture' }).all(),
     ).toHaveLength(1);
     expect(
-      await db.haunting.findMany({ where: { projectId: 'absent', service: 'fixture' } }),
+      await db.orm.public.Haunting.where({ projectId: 'absent', service: 'fixture' }).all(),
     ).toEqual([]);
   });
 
   test('a later Event through the real repo keeps the opening Deployment pair', async () => {
-    await db.organization.deleteMany();
-    const org = await db.organization.create({ data: { name: 'Alpha', slug: 'alpha' } });
-    await db.project.create({
-      data: { projectId: 'project-1', orgId: org.id, name: 'First', slug: 'first' },
+    await db.orm.public.Organization.where(all()).deleteAll();
+    const org = await db.orm.public.Organization.create({ name: 'Alpha', slug: 'alpha' });
+    await db.orm.public.Project.create({
+      projectId: 'project-1',
+      orgId: org.id,
+      name: 'First',
+      slug: 'first',
     });
     const repo = new HauntingRepo(db, new AuditRepo(db));
     const laterAt = '2026-11-21T00:02:00.000Z';
@@ -115,7 +126,7 @@ describe.skipIf(!dbTestEnabled)('Postgres recorded Haunting facts', () => {
   });
 
   test('reset and counts include Haunting without deleting another model list', async () => {
-    await db.haunting.create({ data: { projectId: 'project-1', ...facts } });
+    await db.orm.public.Haunting.create({ projectId: 'project-1', ...facts } as never);
     expect(await modelCounts(db)).toMatchObject({ haunting: 1 });
     await resetDatabase(db);
     const first = await modelCounts(db);

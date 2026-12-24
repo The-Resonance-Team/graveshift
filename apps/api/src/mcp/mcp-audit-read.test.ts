@@ -58,11 +58,12 @@ describe.skipIf(!dbTestEnabled)('the API-owned audit chain', () => {
 
   test('a broken durable chain is reported without any daemon read', async () => {
     expect((await post(draft)).status).toBe(200);
-    await repo.db.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-      await tx.auditEntry.update({
-        where: { projectId_seq: { projectId: AUDIT_TEST_PROJECT, seq: 1 } },
-        data: { hash: 'f'.repeat(64) },
+    await repo.db.transaction(async (tx) => {
+      await tx.execute(
+        tx.raw.sql`SET LOCAL session_replication_role = replica`.affectedCount().build(),
+      );
+      await tx.orm.public.AuditEntry.where({ projectId: AUDIT_TEST_PROJECT, seq: 1 }).updateFirst({
+        hash: 'f'.repeat(64),
       });
     });
     const daemon = startDaemon();

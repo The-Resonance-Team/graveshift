@@ -85,7 +85,7 @@ describe.skipIf(!dbTestEnabled)('publication recovery', () => {
     };
     const first = await flow.commands().fixNow(caller, 'work-1', {});
     expect(first).toMatchObject({ failure: 'publication_uncertain', pr: { number: 8 } });
-    expect(await flow.db.fixAttempt.findFirst()).toMatchObject({ state: 'uncertain' });
+    expect(await flow.db.orm.public.FixAttempt.first()).toMatchObject({ state: 'uncertain' });
     flow.options.recover = async () => first.pr ?? undefined;
     const recovered = await createWorkCommands(flow.options).fixNow(caller, 'work-1', {});
     expect(recovered).toMatchObject({ ok: true, pr: first.pr });
@@ -146,10 +146,10 @@ describe.skipIf(!dbTestEnabled)('publication recovery', () => {
       dispose: async () => {},
     });
     const first = await flow.commands().fixNow(caller, 'work-1', {});
-    await flow.db.fixAttempt.updateMany({
-      where: { projectId: caller.projectId, workItemId: 'work-1' },
-      data: { publication: pr },
-    });
+    await flow.db.orm.public.FixAttempt.where({
+      projectId: caller.projectId,
+      workItemId: 'work-1',
+    }).updateAndCount({ publication: pr });
     expect(await createWorkCommands(flow.options).fixNow(caller, 'work-1', {})).toEqual(first);
     expect((await flow.read()).activeAttempt?.state).toBe('uncertain');
     expect(flow.platform.recording.calls).toEqual([]);
@@ -198,10 +198,12 @@ describe.skipIf(!dbTestEnabled)('publication recovery', () => {
     expect(await restarted.fixNow(caller, 'work-1', {})).toMatchObject({ ok: true, pr });
     const entries = await flow.platform.audit.list(caller.projectId);
     expect(entries.filter((entry) => entry.type === 'fix.reconciliation')).toHaveLength(2);
-    const keys = await flow.db.auditEntry.findMany({
-      where: { projectId: caller.projectId, type: 'fix.reconciliation' },
-      select: { eventKey: true },
-    });
+    const keys = await flow.db.orm.public.AuditEntry.where({
+      projectId: caller.projectId,
+      eventType: 'fix.reconciliation',
+    })
+      .select('eventKey')
+      .all();
     expect(new Set(keys.map((entry) => entry.eventKey)).size).toBe(2);
     expect(published).toBe(1);
   });

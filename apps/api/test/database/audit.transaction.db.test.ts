@@ -31,6 +31,9 @@ const credential = {
 let db: PrismaService;
 let audit: AuditRepo;
 
+const seedCredential = (tx: Parameters<Parameters<typeof inAuditTransaction>[1]>[0]) =>
+  tx.orm.public.Credential.create({ ...credential, scopes: [...credential.scopes] });
+
 describe.skipIf(!dbTestEnabled)('Postgres audit transaction composition', () => {
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -41,7 +44,7 @@ describe.skipIf(!dbTestEnabled)('Postgres audit transaction composition', () => 
 
   test('one repository transaction commits the Credential and its audit row', async () => {
     const result = await inAuditTransaction(db, async (tx) => {
-      await tx.credential.create({ data: { ...credential, scopes: [...credential.scopes] } });
+      await seedCredential(tx);
       return audit.appendInTx(tx, 'project-1', draft);
     });
     expect(result.seq).toBe(1);
@@ -53,7 +56,7 @@ describe.skipIf(!dbTestEnabled)('Postgres audit transaction composition', () => 
     const failure = new Error('abort the owned unit');
     await expect(
       inAuditTransaction(db, async (tx) => {
-        await tx.credential.create({ data: { ...credential, scopes: [...credential.scopes] } });
+        await seedCredential(tx);
         await audit.appendInTx(tx, 'project-1', draft);
         throw failure;
       }),
@@ -66,7 +69,7 @@ describe.skipIf(!dbTestEnabled)('Postgres audit transaction composition', () => 
     await audit.append('project-1', draft);
     await expect(
       inAuditTransaction(db, async (tx) => {
-        await tx.credential.create({ data: { ...credential, scopes: [...credential.scopes] } });
+        await seedCredential(tx);
         await audit.appendInTx(tx, 'project-1', { ...draft, actor: 'different' });
       }),
     ).rejects.toHaveProperty('code', 'AUDIT_KEY_CONFLICT');
@@ -74,15 +77,15 @@ describe.skipIf(!dbTestEnabled)('Postgres audit transaction composition', () => 
   });
 
   test('a Credential constraint failure rolls back audit and is not retried as audit contention', async () => {
-    await db.credential.create({ data: { ...credential, scopes: [...credential.scopes] } });
+    await db.orm.public.Credential.create({ ...credential, scopes: [...credential.scopes] });
     let attempts = 0;
     await expect(
       inAuditTransaction(db, async (tx) => {
         attempts += 1;
         await audit.appendInTx(tx, 'project-1', draft);
-        await tx.credential.create({ data: { ...credential, scopes: [...credential.scopes] } });
+        await seedCredential(tx);
       }),
-    ).rejects.toHaveProperty('code', 'P2002');
+    ).rejects.toHaveProperty('sqlState', '23505');
     expect(attempts).toBe(1);
     expect(await modelCounts(db)).toMatchObject({ auditEntry: 0, credential: 1, workItem: 0 });
   });
@@ -91,7 +94,7 @@ describe.skipIf(!dbTestEnabled)('Postgres audit transaction composition', () => 
     const staged = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const pending = inAuditTransaction(db, async (tx) => {
-      await tx.credential.create({ data: { ...credential, scopes: [...credential.scopes] } });
+      await seedCredential(tx);
       const entry = await audit.appendInTx(tx, 'project-1', draft);
       staged.resolve();
       await release.promise;

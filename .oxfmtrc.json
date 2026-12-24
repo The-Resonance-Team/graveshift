@@ -9,6 +9,10 @@
     "apps/console/src/astryx-themes.ts",
     "apps/console/src/themes/**",
     "apps/console/themes/graveshift/**",
-    "reports/security-audit/**"
+    "reports/security-audit/**",
+    ".agents/skills/**",
+    "apps/api/src/prisma/contract.json",
+    "apps/api/src/prisma/contract.d.ts",
+    "apps/api/migrations/**"
   ]
 }
