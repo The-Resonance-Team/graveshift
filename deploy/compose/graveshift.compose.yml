@@ -88,7 +88,7 @@ services:
     command: ['bun', 'src/main.ts']
     environment:
       GRAVESHIFT_CONFIG_PATH: /config/graveshift.config.yaml
-      DATABASE_URL: postgresql://graveshift:graveshift@postgres:5432/graveshift
+      DATABASE_URL: postgresql://graveshift:graveshift@postgres:19/graveshift
       GRAVESHIFT_NATS_URL: nats://nats:4222
       GRAVESHIFT_NATS_STREAM: GRAVESHIFT_EVENTS
       GRAVESHIFT_API_INTERNAL_TOKEN: ${GRAVESHIFT_API_INTERNAL_TOKEN:-}

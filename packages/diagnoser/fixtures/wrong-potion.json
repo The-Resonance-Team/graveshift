@@ -30,7 +30,7 @@
       }
     ],
     "logs": [
-      "DATABASE_URL_STALE=postgres://candy:s3cretpw9@postgres:5432/candy_stale",
+      "DATABASE_URL_STALE=postgres://candy:s3cretpw9@postgres:19/candy_stale",
       "{\"level\": \"error\", \"message\": \"error: database \\\"candy_stale\\\" does not exist\", \"time\": \"2026-11-20T10:00:00.000Z\"}",
       "{\"level\": \"error\", \"message\": \"error: database \\\"candy_stale\\\" does not exist\", \"time\": \"2026-11-20T10:00:01.000Z\"}",
       "{\"level\": \"error\", \"message\": \"error: database \\\"candy_stale\\\" does not exist\", \"time\": \"2026-11-20T10:00:02.000Z\"}",
@@ -40,7 +40,7 @@
     "files": [
       {
         "path": "src/config.ts",
-        "content": "if (scenario === 'wrong-potion') {\n  return env.DATABASE_URL_STALE ?? 'postgres://stale:stale@postgres:5432/stale';\n}"
+        "content": "if (scenario === 'wrong-potion') {\n  return env.DATABASE_URL_STALE ?? 'postgres://stale:stale@postgres:19/stale';\n}"
       }
     ],
     "commits": [
