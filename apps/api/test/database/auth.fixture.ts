@@ -24,22 +24,18 @@ const CLIENT_PROJECT_IDS = ['12345', '12346'] as const;
 /** Build the one real identity store every API test suite reads through. */
 export async function seedAuthIdentity(db: PrismaService): Promise<PrismaIdentityRepo> {
   const identity = new PrismaIdentityRepo(db);
-  await db.organization.upsert({
-    where: { id: 'test-org' },
-    create: { id: 'test-org', name: 'Test', slug: 'test-org' },
-    update: {},
+  await db.orm.public.Organization.create({
+    id: 'test-org',
+    name: 'Test',
+    slug: 'test-org',
   });
   await Promise.all(
     CLIENT_PROJECT_IDS.map((projectId) =>
-      db.project.upsert({
-        where: { projectId },
-        create: {
-          projectId,
-          orgId: 'test-org',
-          name: `Project ${projectId}`,
-          slug: `project-${projectId}`,
-        },
-        update: {},
+      db.orm.public.Project.create({
+        projectId,
+        orgId: 'test-org',
+        name: `Project ${projectId}`,
+        slug: `project-${projectId}`,
       }),
     ),
   );

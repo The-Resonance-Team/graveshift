@@ -16,8 +16,8 @@ import type { AttemptRow, WorkRow } from './work-item.select';
 export function toWorkItem(row: WorkRow): WorkItem {
   return WorkItemSchema.parse({
     ...row,
-    startDate: row.startDate?.toISOString().split('T')[0] ?? null,
-    dueDate: row.dueDate?.toISOString().split('T')[0] ?? null,
+    startDate: row.startDate ?? null,
+    dueDate: row.dueDate ?? null,
   });
 }
 

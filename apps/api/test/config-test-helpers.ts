@@ -6,14 +6,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Prisma } from '@prisma/client';
 import request from 'supertest';
 
 import { authConfig } from '../src/auth/auth.config';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.factory';
 import type { AuthConfig } from '../src/auth/auth.types';
-import { AUDIT_READER, AUDIT_SINK } from '../src/audit/audit.sink';
+import { AUDIT_READER, AUDIT_SINK, type AuditTransaction } from '../src/audit/audit.sink';
 import { AuditRepo } from '../src/audit/audit.repo';
 import { IDENTITY_REPO } from '../src/identity/identity.types';
 import { TEST_CONFIG } from './fakes/auth-test-config';
@@ -65,7 +64,7 @@ export function restoreEnv(): void {
 /** The one audit failure seam: fail the append after the transaction has opened. */
 export class FailingAudit extends AuditRepo {
   override async appendInTx(
-    tx: Prisma.TransactionClient,
+    tx: AuditTransaction,
     projectId: string,
     draft: AuditDraft,
   ): Promise<never> {

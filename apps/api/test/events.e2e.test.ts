@@ -75,8 +75,8 @@ describe.skipIf(!dbTestEnabled)('POST /api/events (e2e)', () => {
 
   test('rejects a plugin key without events:publish', async () => {
     const key = await createKey({ kind: 'plugin', name: 'no-scope', scopes: ['events:publish'] });
-    const record = await ctx.db.credential.findFirstOrThrow({ where: { name: 'no-scope' } });
-    await ctx.db.credential.update({ where: { id: record.id }, data: { scopes: [] } });
+    const record = await ctx.db.orm.public.Credential.where({ name: 'no-scope' }).firstOrThrow();
+    await ctx.db.orm.public.Credential.where({ id: record.id }).updateFirst({ scopes: [] });
     await push(key, validEnvelope()).expect(403);
   });
 
@@ -138,7 +138,7 @@ describe.skipIf(!dbTestEnabled)('POST /api/events (e2e)', () => {
 
   test('rejects a revoked key', async () => {
     const key = await createKey({ kind: 'plugin', name: 'revoked', scopes: ['events:publish'] });
-    const id = (await ctx.db.credential.findFirstOrThrow({ where: { name: 'revoked' } })).id;
+    const id = (await ctx.db.orm.public.Credential.where({ name: 'revoked' }).firstOrThrow()).id;
     await request(app.getHttpServer())
       .delete(`/api/credentials/${id}`)
       .set('authorization', `Bearer ${manageToken}`)
@@ -148,10 +148,9 @@ describe.skipIf(!dbTestEnabled)('POST /api/events (e2e)', () => {
 
   test('rejects an expired key', async () => {
     const key = await createKey({ kind: 'plugin', name: 'expired', scopes: ['events:publish'] });
-    const record = await ctx.db.credential.findFirstOrThrow({ where: { name: 'expired' } });
-    await ctx.db.credential.update({
-      where: { id: record.id },
-      data: { expiresAt: new Date('2020-01-01T00:00:00.000Z') },
+    const record = await ctx.db.orm.public.Credential.where({ name: 'expired' }).firstOrThrow();
+    await ctx.db.orm.public.Credential.where({ id: record.id }).updateFirst({
+      expiresAt: new Date('2020-01-01T00:00:00.000Z'),
     });
     await push(key, validEnvelope()).expect(401);
   });

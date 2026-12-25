@@ -43,7 +43,10 @@ describe.skipIf(!dbTestEnabled)('POST /api/events deployment binding (e2e)', () 
       .send(body);
 
   const unassignedEntries = () =>
-    ctx.db.auditEntry.findMany({ where: { projectId: '12345', type: 'event.unassigned' } });
+    ctx.db.orm.public.AuditEntry.where({
+      projectId: '12345',
+      eventType: 'event.unassigned',
+    }).all();
 
   test('stamps a known Deployment and writes no unassigned audit entry', async () => {
     const key = await pluginKey('bound-deploy');

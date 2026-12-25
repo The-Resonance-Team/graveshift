@@ -1,11 +1,12 @@
 import { AgentConfigSchema } from '@graveshift/agents';
 import type { WorkCaller, WorkSnapshot } from '@graveshift/work';
-import type { Prisma } from '@prisma/client';
+import type { CreateInput } from '@prisma/orm-postgres/orm-client';
 import { afterAll, beforeAll, beforeEach } from 'bun:test';
 
 import { openTestDatabase, resetDatabase, workItemData } from '../../../test/database/fixtures';
 import { AuditRepo } from '../../audit/audit.repo';
 import type { PrismaService } from '../../infra/prisma.service';
+import type { Contract } from '../../prisma/contract.d.js';
 import { WorkItemRepo } from '../work-item.repo';
 import { testProjectGrant } from '../../internal/testing/project-grant.fixture';
 
@@ -52,7 +53,7 @@ export function setupWorkDatabase() {
   });
   beforeEach(async () => {
     await resetDatabase(db);
-    await db.workItem.create({ data: { ...workItemData(), fixPriority: 100 } });
+    await db.orm.public.WorkItem.create({ ...workItemData(), fixPriority: 100 });
   });
   afterAll(async () => db?.onModuleDestroy());
   return {
@@ -65,8 +66,8 @@ export function setupWorkDatabase() {
     get audit() {
       return audit;
     },
-    async seed(overrides: Partial<Prisma.WorkItemCreateInput>) {
-      return db.workItem.create({ data: { ...workItemData(), ...overrides } });
+    async seed(overrides: Partial<CreateInput<Contract, 'WorkItem', 'public'>>) {
+      return db.orm.public.WorkItem.create({ ...workItemData(), ...overrides });
     },
     async read() {
       return repo.read({ projectId: 'project-1', id: 'work-1' });

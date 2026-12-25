@@ -1,3 +1,4 @@
+import { all } from '@prisma/orm-postgres/orm-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { AuditRepo } from '../../src/audit/audit.repo';
@@ -21,38 +22,45 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
 
   beforeEach(async () => {
     await resetDatabase(db);
-    await db.organization.deleteMany();
+    await db.orm.public.Organization.where(all()).deleteAll();
   });
 
   afterAll(async () => db.onModuleDestroy());
 
   async function seed() {
-    const orgA = await db.organization.create({ data: { name: 'Alpha', slug: 'alpha' } });
-    const orgB = await db.organization.create({ data: { name: 'Beta', slug: 'beta' } });
-    await db.project.create({
-      data: { projectId: '1001', orgId: orgA.id, name: 'First', slug: 'first' },
+    const orgA = await db.orm.public.Organization.create({ name: 'Alpha', slug: 'alpha' });
+    const orgB = await db.orm.public.Organization.create({ name: 'Beta', slug: 'beta' });
+    await db.orm.public.Project.create({
+      projectId: '1001',
+      orgId: orgA.id,
+      name: 'First',
+      slug: 'first',
     });
-    await db.project.create({
-      data: { projectId: '1002', orgId: orgA.id, name: 'Second', slug: 'second' },
+    await db.orm.public.Project.create({
+      projectId: '1002',
+      orgId: orgA.id,
+      name: 'Second',
+      slug: 'second',
     });
-    await db.project.create({
-      data: { projectId: '2001', orgId: orgB.id, name: 'Foreign', slug: 'foreign' },
+    await db.orm.public.Project.create({
+      projectId: '2001',
+      orgId: orgB.id,
+      name: 'Foreign',
+      slug: 'foreign',
     });
-    const deploy = await db.deploy.create({
-      data: {
-        projectId: '1001',
-        deploymentId: SHA,
-        environment: 'production',
-        title: 'deploy-1',
-        dateStarted: new Date('2026-11-22T07:00:00.000Z'),
-      },
+    const deploy = await db.orm.public.Deploy.create({
+      projectId: '1001',
+      deploymentId: SHA,
+      environment: 'production',
+      title: 'deploy-1',
+      dateStarted: new Date('2026-11-22T07:00:00.000Z'),
     });
     return { orgA, orgB, deploy };
   }
 
   test('a Deployment stores the Environment as a plain string', async () => {
     const { deploy } = await seed();
-    expect(deploy.environment).toBe('production');
+    expect(String(deploy.environment)).toBe('production');
     expect(deploy).not.toHaveProperty('orgId');
     expect(deploy).not.toHaveProperty('environmentId');
   });
@@ -66,17 +74,25 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
       dateStarted: createdAt,
       createdAt,
     };
-    await db.deploy.create({
-      data: { ...base, deploymentId: 'b'.repeat(40), title: 'tie-first' },
+    await db.orm.public.Deploy.create({
+      ...base,
+      deploymentId: 'b'.repeat(40),
+      title: 'tie-first',
     });
-    await db.deploy.create({
-      data: { ...base, deploymentId: 'c'.repeat(40), title: 'tie-second' },
+    await db.orm.public.Deploy.create({
+      ...base,
+      deploymentId: 'c'.repeat(40),
+      title: 'tie-second',
     });
-    // The expected order comes from SQL on the same rows, not from the repo's Prisma orderBy.
-    const rows = await db.$queryRaw<Array<{ title: string }>>`
-      SELECT title FROM deploys WHERE project_id = ${'1001'}
-      ORDER BY created_at DESC, id ASC
-    `;
+    // The expected order comes from SQL on the same rows, not from the repo's orderBy.
+    const rows = await db.client.query(
+      db.client.raw.sql`
+        SELECT title FROM deploys WHERE project_id = ${'1001'}
+        ORDER BY created_at DESC, id ASC
+      `
+        .returnsRow({ title: 'pg/text@1' })
+        .build(),
+    );
     const expected = rows.map((row) => row.title);
     const actual = (await new DeployRepo(db, audit).list('1001')).map((row) => row.title);
     expect(actual).toEqual(expected);
@@ -85,25 +101,35 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
   test('database rejects UPDATE and DELETE on deploys', async () => {
     const { deploy } = await seed();
     await rejects(
-      db.deploy.update({ where: { id: deploy.id }, data: { title: 'changed' } }),
+      db.orm.public.Deploy.where({ id: deploy.id }).updateFirst({ title: 'changed' }),
     ).rejects.toThrow(/append-only/);
-    await rejects(db.deploy.delete({ where: { id: deploy.id } })).rejects.toThrow(/append-only/);
-    expect(await db.deploy.count()).toBe(1);
+    await rejects(db.orm.public.Deploy.where({ id: deploy.id }).deleteFirst()).rejects.toThrow(
+      /append-only/,
+    );
+    expect(await db.orm.public.Deploy.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 
   test('parent deletes cannot cascade away a deployment', async () => {
     const { orgA } = await seed();
-    await rejects(db.organization.delete({ where: { id: orgA.id } })).rejects.toThrow();
-    await rejects(db.project.delete({ where: { projectId: '1001' } })).rejects.toThrow();
-    expect(await db.deploy.count()).toBe(1);
+    await rejects(
+      db.orm.public.Organization.where({ id: orgA.id }).deleteFirst(),
+    ).rejects.toThrow();
+    await rejects(
+      db.orm.public.Project.where({ projectId: '1001' }).deleteFirst(),
+    ).rejects.toThrow();
+    expect(await db.orm.public.Deploy.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 
   test('a Project Organization is immutable while linked to a Deployment', async () => {
     const { orgB } = await seed();
     await rejects(
-      db.project.update({ where: { projectId: '1001' }, data: { orgId: orgB.id } }),
+      db.orm.public.Project.where({ projectId: '1001' }).updateFirst({ orgId: orgB.id }),
     ).rejects.toThrow(/immutable while linked/);
-    expect(await db.project.findUniqueOrThrow({ where: { projectId: '1001' } })).toMatchObject({
+    expect(await db.orm.public.Project.where({ projectId: '1001' }).firstOrThrow()).toMatchObject({
       projectId: '1001',
     });
   });
@@ -111,41 +137,37 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
   test('the database rejects a duplicate Project, SHA and Environment tuple', async () => {
     await seed();
     await rejects(
-      db.deploy.create({
-        data: {
-          projectId: '1001',
-          deploymentId: SHA,
-          environment: 'production',
-          title: 'duplicate',
-          dateStarted: new Date(),
-        },
-      }),
-    ).rejects.toHaveProperty('code', 'P2002');
-    // The same SHA in another Environment is a different Deployment.
-    await db.deploy.create({
-      data: {
+      db.orm.public.Deploy.create({
         projectId: '1001',
         deploymentId: SHA,
-        environment: 'staging',
-        title: 'other-environment',
+        environment: 'production',
+        title: 'duplicate',
         dateStarted: new Date(),
-      },
+      }),
+    ).rejects.toHaveProperty('sqlState', '23505');
+    // The same SHA in another Environment is a different Deployment.
+    await db.orm.public.Deploy.create({
+      projectId: '1001',
+      deploymentId: SHA,
+      environment: 'staging',
+      title: 'other-environment',
+      dateStarted: new Date(),
     });
-    expect(await db.deploy.count()).toBe(2);
+    expect(await db.orm.public.Deploy.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 2,
+    });
   });
 
   test('the Deploy URL CHECK accepts https and rejects other schemes', async () => {
     await seed();
     const insert = (url: string, sha: string) =>
-      db.deploy.create({
-        data: {
-          projectId: '1001',
-          deploymentId: sha,
-          environment: 'production',
-          title: `url-probe-${sha[0]}`,
-          dateStarted: new Date(),
-          url,
-        },
+      db.orm.public.Deploy.create({
+        projectId: '1001',
+        deploymentId: sha,
+        environment: 'production',
+        title: `url-probe-${sha[0]}`,
+        dateStarted: new Date(),
+        url,
       });
     const rejected = await Promise.allSettled([
       insert('javascript:alert(1)', 'c'.repeat(40)),
@@ -153,13 +175,14 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
     ]);
     expect(
       rejected.every(
-        (result) =>
-          result.status === 'rejected' && /deploys_url_http_check/.test(String(result.reason)),
+        (result) => result.status === 'rejected' && /deploys_url_http/.test(String(result.reason)),
       ),
     ).toBe(true);
     const accepted = await insert('https://ci.example.test/runs/42', 'e'.repeat(40));
-    expect(accepted.url).toBe('https://ci.example.test/runs/42');
-    expect(await db.deploy.count()).toBe(2);
+    expect(String(accepted.url)).toBe('https://ci.example.test/runs/42');
+    expect(await db.orm.public.Deploy.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 2,
+    });
   });
 
   test('writes one audit entry per Deployment with the SHA in its payload', async () => {
@@ -173,8 +196,8 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
       dateStarted: new Date(),
       actor: 'test-client',
     });
-    const entries = await db.auditEntry.findMany({ orderBy: { seq: 'asc' } });
-    expect(entries.map((entry) => [entry.projectId, entry.type])).toEqual([
+    const entries = await db.orm.public.AuditEntry.orderBy((m) => m.seq.asc()).all();
+    expect(entries.map((entry) => [String(entry.projectId), String(entry.eventType)])).toEqual([
       ['1001', 'deploy.created'],
     ]);
     const created = entries[0];
@@ -197,15 +220,17 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
       dateStarted: new Date(),
       actor: 'test-client',
     });
-    const entry = await db.auditEntry.findFirstOrThrow({
-      where: { projectId: '1001', type: 'deploy.created' },
-    });
+    const entry = await db.orm.public.AuditEntry.where({
+      projectId: '1001',
+      eventType: 'deploy.created',
+    }).firstOrThrow();
     expect(JSON.stringify(entry.payload)).not.toContain('abcdef123456');
     expect(JSON.stringify(entry.payload)).not.toContain('fedcba987654');
-    const stored = await db.deploy.findFirstOrThrow({
-      where: { projectId: '1001', deploymentId: 'f'.repeat(40) },
-    });
-    expect(stored.environment).toBe('Authorization: Bearer abcdef123456');
+    const stored = await db.orm.public.Deploy.where({
+      projectId: '1001',
+      deploymentId: 'f'.repeat(40),
+    }).firstOrThrow();
+    expect(String(stored.environment)).toBe('Authorization: Bearer abcdef123456');
   });
 
   test('closure sets closedAt once and writes one deployment.closed entry', async () => {
@@ -213,20 +238,24 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
     const repo = new DeployRepo(db, audit);
     expect(await repo.closeFirst('1001', SHA, 'production')).toBe(true);
     expect(await repo.closeFirst('1001', SHA, 'production')).toBe(false);
-    const stored = await db.deploy.findUniqueOrThrow({ where: { id: deploy.id } });
+    const stored = await db.orm.public.Deploy.where({ id: deploy.id }).firstOrThrow();
     expect(stored.closedAt).not.toBeNull();
     expect(await repo.listClosed('1001')).toEqual([
       { deploymentId: SHA, environment: 'production' },
     ]);
     expect(
-      await db.auditEntry.count({ where: { projectId: '1001', type: 'deployment.closed' } }),
-    ).toBe(1);
-    const entry = await db.auditEntry.findFirstOrThrow({
-      where: { projectId: '1001', type: 'deployment.closed' },
-    });
+      await db.orm.public.AuditEntry.where({
+        projectId: '1001',
+        eventType: 'deployment.closed',
+      }).aggregate((a) => ({ total: a.count() })),
+    ).toEqual({ total: 1 });
+    const entry = await db.orm.public.AuditEntry.where({
+      projectId: '1001',
+      eventType: 'deployment.closed',
+    }).firstOrThrow();
     expect(entry.payload).toMatchObject({ deploymentId: SHA });
     await rejects(
-      db.deploy.update({ where: { id: deploy.id }, data: { closedAt: new Date() } }),
+      db.orm.public.Deploy.where({ id: deploy.id }).updateFirst({ closedAt: new Date() }),
     ).rejects.toThrow(/append-only/);
   });
 
@@ -247,6 +276,8 @@ describe.skipIf(!dbTestEnabled)('v3 deployment database rules', () => {
         actor: 'test-client',
       }),
     ).rejects.toThrow('audit unavailable');
-    expect(await db.deploy.count()).toBe(1);
+    expect(await db.orm.public.Deploy.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 });

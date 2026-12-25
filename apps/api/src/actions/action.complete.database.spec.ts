@@ -1,3 +1,4 @@
+import { all } from '@prisma/orm-postgres/orm-client';
 import { describe, expect, spyOn, test } from 'bun:test';
 
 import { dbTestEnabled } from '../../test/database/fixtures';
@@ -23,7 +24,7 @@ describe.skipIf(!dbTestEnabled)('durable runtime completion', () => {
       kind: 'known',
       result: completion.completion.result,
     });
-    const row = await fixture.db.actionClaim.findFirstOrThrow();
+    const row = await fixture.db.orm.public.ActionClaim.firstOrThrow();
     expect(row).toMatchObject({ state: 'completed', result: completion.completion.result });
     expect(row.completedAt).toBeInstanceOf(Date);
     expect((await fixture.audit.list('project-1')).map((entry) => entry.type)).toEqual([
@@ -50,8 +51,10 @@ describe.skipIf(!dbTestEnabled)('durable runtime completion', () => {
         completion: { ...completion.completion, actionId: 'other' },
       }),
     ).toEqual({ kind: 'uncertain' });
-    expect((await fixture.db.actionClaim.findFirstOrThrow()).state).toBe('admitted');
-    expect(await fixture.db.auditEntry.count()).toBe(1);
+    expect(String((await fixture.db.orm.public.ActionClaim.firstOrThrow()).state)).toBe('admitted');
+    expect(
+      (await fixture.db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('terminal audit rollback leaves a consumed uncertain claim and never frees its capacity', async () => {
@@ -67,13 +70,15 @@ describe.skipIf(!dbTestEnabled)('durable runtime completion', () => {
     } finally {
       append.mockRestore();
     }
-    expect((await fixture.db.actionClaim.findFirstOrThrow()).state).toBe('admitted');
+    expect(String((await fixture.db.orm.public.ActionClaim.firstOrThrow()).state)).toBe('admitted');
     expect(await fixture.repo.claim(input)).toEqual({ kind: 'uncertain' });
     expect(await fixture.repo.claim(await fixture.input('next'))).toEqual({
       kind: 'denied',
       reason: 'policy_rate_limited',
     });
-    expect(await fixture.db.auditEntry.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('failed runtime attempts count in the window and remain consumed after the window', async () => {
@@ -86,15 +91,17 @@ describe.skipIf(!dbTestEnabled)('durable runtime completion', () => {
       kind: 'denied',
       reason: 'policy_rate_limited',
     });
-    await fixture.db.actionClaim.updateMany({
-      data: { admittedAt: new Date('2000-01-01T00:00:00Z') },
+    await fixture.db.orm.public.ActionClaim.where(all()).updateAndCount({
+      admittedAt: new Date('2000-01-01T00:00:00Z'),
     });
     expect(await fixture.repo.claim(second)).toEqual({ kind: 'claimed' });
     expect(await fixture.repo.claim(input)).toEqual({
       kind: 'known',
       result: completion.completion.result,
     });
-    expect(await fixture.db.actionClaim.count()).toBe(2);
+    expect(
+      (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(2);
   });
 
   test('the API boot policy and mode are authoritative even when the client would allow execution', async () => {
@@ -118,6 +125,8 @@ describe.skipIf(!dbTestEnabled)('durable runtime completion', () => {
       testProjectGrant(['project-1']),
     );
     expect(await stopped.claim(input)).toEqual({ kind: 'denied', reason: 'policy_rate_limited' });
-    expect(await fixture.db.actionClaim.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.ActionClaim.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
   });
 });

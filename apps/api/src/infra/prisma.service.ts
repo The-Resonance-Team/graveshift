@@ -1,26 +1,23 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@prisma/client';
-import { Pool } from 'pg';
+
+import { createDb } from '../prisma/db';
 
 /** Client construction is lazy; main checks the connection before listening. */
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleDestroy {
-  private readonly pool: Pool;
+export class PrismaService implements OnModuleDestroy {
+  readonly client: ReturnType<typeof createDb>;
+  readonly orm: ReturnType<typeof createDb>['orm'];
+  readonly transaction: ReturnType<typeof createDb>['transaction'];
 
-  constructor(config: ConfigService) {
-    const pool = new Pool({
-      connectionString: config.getOrThrow<string>('DATABASE_URL'),
-      max: 10,
-      connectionTimeoutMillis: 5000,
-    });
-    super({ adapter: new PrismaPg(pool) });
-    this.pool = pool;
+  constructor(config?: ConfigService) {
+    const instance = createDb((config?.get<string>('DATABASE_URL') ?? process.env.DATABASE_URL)!);
+    this.client = instance;
+    this.orm = instance.orm;
+    this.transaction = instance.transaction;
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.$disconnect();
-    await this.pool.end();
+    await this.client.close();
   }
 }

@@ -14,9 +14,8 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item execution lease', () => {
   async function expire() {
     const attempt = (await fixture.read()).activeAttempt;
     if (!attempt) throw new Error('Expected an active attempt');
-    await fixture.db.fixAttempt.update({
-      where: { id: attempt.id },
-      data: { leaseUntil: subMinutes(new Date(), 1) },
+    await fixture.db.orm.public.FixAttempt.where({ id: attempt.id }).updateFirst({
+      leaseUntil: subMinutes(new Date(), 1),
     });
     return fixture.read();
   }
@@ -79,9 +78,8 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item execution lease', () => {
     await fixture.claim(owner);
     const active = (await fixture.read()).activeAttempt;
     if (!active) throw new Error('Expected an active attempt');
-    await fixture.db.fixAttempt.update({
-      where: { id: active.id },
-      data: { leaseUntil: addSeconds(new Date(), 5) },
+    await fixture.db.orm.public.FixAttempt.where({ id: active.id }).updateFirst({
+      leaseUntil: addSeconds(new Date(), 5),
     });
     const before = await fixture.read();
     expect(
@@ -120,7 +118,7 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item execution lease', () => {
       await fixture.claim(owner);
       const active = (await fixture.read()).activeAttempt;
       if (!active) throw new Error('Expected an active attempt');
-      await fixture.db.fixAttempt.update({ where: { id: active.id }, data: { state } });
+      await fixture.db.orm.public.FixAttempt.where({ id: active.id }).updateFirst({ state });
       const snapshot = await expire();
       await expect(
         fixture.repo.beginPublication({
@@ -171,7 +169,9 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item execution lease', () => {
           input: { ...attemptFence(snapshot), intent },
         }),
       ).rejects.toMatchObject({ code: 'STATE_CHANGED' });
-      expect(await fixture.db.fixAttempt.count()).toBe(2);
+      expect(
+        (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(2);
     },
   );
 

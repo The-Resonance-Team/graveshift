@@ -58,10 +58,11 @@ describe.skipIf(!dbTestEnabled)('config guards (e2e)', () => {
       expect(statuses.filter((status) => status === 429).length).toBe(3);
       // Only the three allowed calls reached the handler and its audit append.
       expect(
-        await fixture.db.auditEntry.count({
-          where: { projectId: '12345', type: 'config.exported' },
-        }),
-      ).toBe(3);
+        await fixture.db.orm.public.AuditEntry.where({
+          projectId: '12345',
+          eventType: 'config.exported',
+        }).aggregate((a) => ({ total: a.count() })),
+      ).toEqual({ total: 3 });
     } finally {
       await built.app.close();
     }
