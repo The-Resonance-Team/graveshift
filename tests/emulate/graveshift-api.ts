@@ -158,6 +158,11 @@ export const apiEmulator = defineEmulator({
       );
       return view ? request.json(view) : request.json({ message: 'Haunting not found' }, 404);
     });
+    app.post('/internal/github/repository', async (request) => {
+      const ref = ContextSchema.parse(await request.req.json());
+      if (ref.projectId !== PROJECT) return request.json({ message: 'Project not granted' }, 403);
+      return request.json(null);
+    });
     app.post('/internal/context', async (request) => {
       const ref = ContextSchema.parse(await request.req.json());
       if (ref.projectId !== PROJECT) return request.json({ message: 'Project not granted' }, 403);

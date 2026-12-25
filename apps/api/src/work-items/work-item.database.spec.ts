@@ -24,7 +24,7 @@ describe.skipIf(!dbTestEnabled)('Postgres WorkItemRepo admission', () => {
       confidence: 0.95,
       createdAt: '2026-11-21T00:00:00.000Z',
     };
-    await fixture.db.workItem.update({ where: { id: 'work-1' }, data: { diagnosis } });
+    await fixture.db.orm.public.WorkItem.where({ id: 'work-1' }).updateFirst({ diagnosis });
     const fresh = await openTestDatabase();
     try {
       const restarted = new WorkItemRepo(
@@ -99,18 +99,21 @@ describe.skipIf(!dbTestEnabled)('Postgres WorkItemRepo admission', () => {
     if (!rejection || rejection.status !== 'rejected') throw new Error('Expected one conflict');
     expect(rejection.reason).toBeInstanceOf(WorkError);
     expect(rejection.reason.status).toBe(409);
-    expect(await fixture.db.fixAttempt.count()).toBe(1);
-    expect(await fixture.db.workCommand.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
+    expect(
+      (await fixture.db.orm.public.WorkCommand.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
     expect(await fixture.audit.verifyChain('project-1')).toEqual({ ok: true, length: 1 });
   });
 
   test('Human assignment and completed Work items block claims before a durable effect', async () => {
-    await fixture.db.workItem.update({
-      where: { id: 'work-1' },
-      data: { assignee: 'needs_human' },
+    await fixture.db.orm.public.WorkItem.where({ id: 'work-1' }).updateFirst({
+      assignee: 'needs_human',
     });
     await expect(fixture.claim()).rejects.toMatchObject({ code: 'MANUAL_ASSIGNMENT', status: 403 });
-    await fixture.db.workItem.update({ where: { id: 'work-1' }, data: { status: 'done' } });
+    await fixture.db.orm.public.WorkItem.where({ id: 'work-1' }).updateFirst({ status: 'done' });
     await expect(
       fixture.repo.saveTriage({
         caller: workCaller(),
@@ -121,8 +124,12 @@ describe.skipIf(!dbTestEnabled)('Postgres WorkItemRepo admission', () => {
         },
       }),
     ).rejects.toMatchObject({ code: 'TERMINAL_STATUS', status: 409 });
-    expect(await fixture.db.fixAttempt.count()).toBe(0);
-    expect(await fixture.db.auditEntry.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
+    expect(
+      (await fixture.db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
   });
 
   test('Agent autoFix controls triage admission and failed auto-fix retains triage', async () => {
@@ -192,7 +199,9 @@ describe.skipIf(!dbTestEnabled)('Postgres WorkItemRepo admission', () => {
       outcome: { kind: 'triage', result: { autoFix: null } },
     });
     expect((await fixture.read()).version).toBe(1);
-    expect(await fixture.db.fixAttempt.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
   });
 
   test('a failed audit append rolls back a claim, command receipt, and Work item version', async () => {
@@ -204,8 +213,12 @@ describe.skipIf(!dbTestEnabled)('Postgres WorkItemRepo admission', () => {
     } finally {
       append.mockRestore();
     }
-    expect(await fixture.db.fixAttempt.count()).toBe(0);
-    expect(await fixture.db.workCommand.count()).toBe(0);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
+    expect(
+      (await fixture.db.orm.public.WorkCommand.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(0);
     expect(await fixture.read()).toMatchObject({ version: 0 });
     expect((await fixture.read()).activeAttempt).toBeUndefined();
   });

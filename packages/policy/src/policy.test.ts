@@ -1,6 +1,6 @@
 import type { SharedPolicyContext } from '@graveshift/core/policy-context';
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { isRuntimeAction, type PolicyAction } from './action';
 import { decide, toAuditEvent } from './decide';

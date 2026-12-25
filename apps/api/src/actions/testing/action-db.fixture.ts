@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach } from 'bun:test';
 import { openTestDatabase, resetDatabase } from '../../../test/database/fixtures';
 import { AuditRepo } from '../../audit/audit.repo';
 import type { PrismaService } from '../../infra/prisma.service';
+import { databaseNow } from '../../prisma/raw';
 import { testProjectGrant } from '../../internal/testing/project-grant.fixture';
 import { ActionRepo } from '../action.repo';
 import { ACTION_TEST_POLICY, claimInput } from './action.fixture';
@@ -43,9 +44,8 @@ export function setupActionsDatabase() {
       return repo;
     },
     async input(tokenId = 'token-1', service = 'api', actionId = `action-${tokenId}`) {
-      const [clock] = await db.$queryRaw<Array<{ at: Date }>>`SELECT clock_timestamp() AS at`;
-      if (!clock) throw new Error('Database clock is missing');
-      return claimInput(clock.at.getTime(), tokenId, service, actionId);
+      const at = await databaseNow(db.client);
+      return claimInput(at.getTime(), tokenId, service, actionId);
     },
   };
 }

@@ -5,13 +5,14 @@ import {
   type FixResult,
   type WorkCaller,
 } from '@graveshift/work';
-import type { Prisma } from '@prisma/client';
 
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 import { commandReceipt } from './work-item.state';
 import { WORK_COMMAND_SELECT } from './work-item.select';
 
 export async function requireCommand(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   attempt: FixAttempt,
@@ -23,28 +24,28 @@ export async function requireCommand(
 }
 
 export async function recordResult(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   result: FixResult,
 ): Promise<void> {
-  const commands = await tx.workCommand.findMany({
-    where: { projectId: caller.projectId, workItemId: id, attemptId: result.attemptId },
-    select: WORK_COMMAND_SELECT,
-  });
+  const commands = await tx.orm.public.WorkCommand.where({
+    projectId: caller.projectId,
+    workItemId: id,
+    attemptId: result.attemptId,
+  })
+    .select(...WORK_COMMAND_SELECT)
+    .all();
   await Promise.all(
     commands.map(async (command) => {
       const outcome =
         command.kind === 'triage'
           ? { kind: 'triage' as const, result: triageResult(result) }
           : { kind: 'fix' as const, result };
-      await tx.workCommand.update({
-        where: {
-          projectId_commandId: { projectId: caller.projectId, commandId: command.commandId },
-        },
-        data: { result: outcome },
-        select: { commandId: true },
-      });
+      await tx.orm.public.WorkCommand.where({
+        projectId: caller.projectId,
+        commandId: command.commandId,
+      }).updateFirst({ result: outcome as never });
     }),
   );
 }

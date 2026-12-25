@@ -1,5 +1,4 @@
 import type { AuditDraft } from '@graveshift/core';
-import type { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import {
@@ -11,6 +10,7 @@ import {
 import { TEST_CONFIG } from '../../../test/fakes/auth-test-config';
 import { AuditRepo } from '../../audit/audit.repo';
 import type { PrismaService } from '../../infra/prisma.service';
+import type { AuditTransaction } from '../../audit/audit.sink';
 import type { Principal } from '../auth.types';
 import { CredentialService } from '../services/credential.service';
 import { PrismaCredentialRepo } from './credential.repo';
@@ -25,7 +25,7 @@ const issue = (service: CredentialService) =>
 
 class FailingAudit extends AuditRepo {
   override async appendInTx(
-    tx: Prisma.TransactionClient,
+    tx: AuditTransaction,
     projectId: string,
     input: AuditDraft,
   ): Promise<never> {
@@ -65,11 +65,13 @@ describe.skipIf(!dbTestEnabled)('Postgres CredentialRepo', () => {
     expect(
       results.filter((result) => result.status === 'rejected' && result.reason.status === 409),
     ).toHaveLength(10);
-    expect(await db.credential.count()).toBe(10);
+    expect(await db.orm.public.Credential.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 10,
+    });
     expect(await audit.verifyChain('project-1')).toEqual({ ok: true, length: 10 });
     const issued = results.find((result) => result.status === 'fulfilled');
     if (issued?.status !== 'fulfilled') throw new Error('Missing committed credential');
-    const stored = await db.credential.findUniqueOrThrow({ where: { id: issued.value.id } });
+    const stored = await db.orm.public.Credential.where({ id: issued.value.id }).firstOrThrow();
     expect(stored.hash).not.toContain(issued.value.value);
     expect(JSON.stringify(await audit.list('project-1'))).not.toContain(issued.value.value);
     expect(JSON.stringify(await audit.list('project-1'))).not.toContain(stored.hash);
@@ -120,7 +122,9 @@ describe.skipIf(!dbTestEnabled)('Postgres CredentialRepo', () => {
       TEST_CONFIG,
     );
     await expect(issue(failing)).rejects.toThrow('abort after audit append');
-    expect(await db.credential.count()).toBe(0);
+    expect(await db.orm.public.Credential.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 0,
+    });
     expect(await audit.list('project-1')).toEqual([]);
     const issued = await issue(first);
     await expect(failing.revoke(issued.id, principal)).rejects.toThrow('abort after audit append');
@@ -130,9 +134,8 @@ describe.skipIf(!dbTestEnabled)('Postgres CredentialRepo', () => {
 
   test('expiry audit is stable across clients and a revoke frees the capped slot', async () => {
     const issued = await issue(first);
-    await db.credential.update({
-      where: { id: issued.id },
-      data: { expiresAt: new Date(FIXTURE_AT) },
+    await db.orm.public.Credential.where({ id: issued.id }).updateFirst({
+      expiresAt: new Date(FIXTURE_AT),
     });
     const results = await Promise.allSettled([
       first.verify(issued.value),

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { diffStats, guardPatch, PatchRejectedError } from './guard';
 import type { Patch, PatchFile, RepoRules } from './schemas';

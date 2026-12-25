@@ -31,7 +31,7 @@ import { cancellableGitHub } from './cancellable-github';
 import { parseDaemonEnv } from './env';
 
 export interface ExecutorOptions {
-  client: GitHubClient;
+  clientForRepo: (repo: string, installationId?: number) => GitHubClient;
   gateway: Pick<Gateway, 'run'>;
   verification: Readonly<Record<string, VerificationConfig>>;
   dashboardUrl: string;
@@ -104,7 +104,10 @@ async function prepareFix(options: ExecutorOptions, input: ExecutionInput): Prom
   } catch {
     throw new FixExecutionError('audit_failed', 'The base SHA audit was not persisted');
   }
-  const client = cancellableGitHub(options.client, input.signal);
+  const client = cancellableGitHub(
+    options.clientForRepo(input.context.repo.repo, input.context.installationId),
+    input.signal,
+  );
   const verification = options.verification[input.context.repo.repo];
   if (verification === undefined)
     throw new FixExecutionError('fix_error', 'Repository verification is not configured');
@@ -210,13 +213,25 @@ export function executorFromEnv(
   audit: WriteAudit,
 ) {
   const config = parseDaemonEnv(ExecutionEnvSchema, env, 'Fix execution configuration is invalid');
-  const client = createRestClient(
+  const staticClient = createRestClient(
     createAppAuth({
       appId: config.GRAVESHIFT_GITHUB_APP_ID,
       privateKeyPem: config.GRAVESHIFT_GITHUB_PRIVATE_KEY_PEM,
       installations: config.GRAVESHIFT_GITHUB_INSTALLATIONS,
     }),
   );
+  const clientForRepo = (repo: string, installationId?: number) => {
+    if (installationId === undefined) return staticClient;
+    if (!Number.isSafeInteger(installationId) || installationId < 1)
+      throw new Error('Invalid GitHub installation id');
+    return createRestClient(
+      createAppAuth({
+        appId: config.GRAVESHIFT_GITHUB_APP_ID,
+        privateKeyPem: config.GRAVESHIFT_GITHUB_PRIVATE_KEY_PEM,
+        installations: { [repo]: installationId },
+      }),
+    );
+  };
   const verification = Object.fromEntries(
     Object.entries(config.GRAVESHIFT_VERIFY_COMMANDS).map(([repo, commands]) => [
       repo,
@@ -224,7 +239,7 @@ export function executorFromEnv(
     ]),
   );
   const execute = createFixExecutor({
-    client,
+    clientForRepo,
     gateway,
     verification,
     dashboardUrl: config.GRAVESHIFT_DASHBOARD_URL ?? '',
@@ -232,7 +247,7 @@ export function executorFromEnv(
   });
   return {
     execute,
-    recover: (intent: Parameters<typeof recoverPublication>[1]) =>
-      recoverPublication(client, intent),
+    recover: (intent: Parameters<typeof recoverPublication>[1], installationId?: number) =>
+      recoverPublication(clientForRepo(intent.repo, installationId), intent),
   };
 }

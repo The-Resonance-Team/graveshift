@@ -12,9 +12,11 @@ import {
 } from '@graveshift/work';
 
 import type { FixOptions } from './run-fix';
-import { projectRepository } from './repository-access';
 
-export type RecoverFix = (intent: PublicationIntent) => Promise<PrRef | undefined>;
+export type RecoverFix = (
+  intent: PublicationIntent,
+  installationId?: number,
+) => Promise<PrRef | undefined>;
 
 async function reconcile(
   options: FixOptions,
@@ -49,8 +51,8 @@ async function reconcile(
       intent.data.baseSha !== initial.baseSha
     )
       return prior;
-    const repo = projectRepository(options.policy, caller.projectId, snapshot.item.service);
-    if (repo === undefined || repo.repo !== intent.data.repo) return prior;
+    const resolved = await options.repositories(caller.projectId, snapshot.item.service);
+    if (resolved === undefined || resolved.policy.repo !== intent.data.repo) return prior;
     await options.audit({
       key: `fix:${attempt.id}:recover:${crypto.randomUUID()}`,
       actor: attempt.agent,
@@ -63,7 +65,7 @@ async function reconcile(
         ...intent.data,
       },
     });
-    const recovered = await options.recover(intent.data);
+    const recovered = await options.recover(intent.data, resolved.installationId);
     if (recovered === undefined) return prior;
     const pr = PrRefSchema.parse(recovered);
     if (pr.repo !== intent.data.repo || pr.branch !== intent.data.branch) return prior;

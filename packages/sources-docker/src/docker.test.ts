@@ -1,6 +1,6 @@
 import { EventEnvelopeSchema } from '@graveshift/core';
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { demuxLogs, DockerApi, DockerSourceError } from './api';
 import { createDockerCollector } from './source';

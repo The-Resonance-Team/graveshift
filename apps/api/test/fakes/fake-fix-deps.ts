@@ -8,8 +8,6 @@ import {
   type WorkCaller,
   type WorkCommands,
 } from '@graveshift/work';
-import type { Prisma } from '@prisma/client';
-
 import { AuditRepo } from '../../src/audit/audit.repo';
 import { testProjectGrant } from '../../src/internal/testing/project-grant.fixture';
 import type { PrismaService } from '../../src/infra/prisma.service';
@@ -75,8 +73,8 @@ export function fakeWorkApi(
   // Work ids are globally unique in Postgres, so a second Project gets namespaced ids.
   const seeded = Promise.all(
     projects.map((projectId) =>
-      db.workItem.createMany({
-        data: [
+      db.orm.public.WorkItem.createAll(
+        [
           {
             ...workItemData(projectId, workId(projectId, 'work-1', projects[0])),
             assignee: 'needs_agent_SRE Agent',
@@ -87,8 +85,8 @@ export function fakeWorkApi(
           },
           { ...workItemData(projectId, workId(projectId, 'done', projects[0])), status: 'done' },
         ],
-        skipDuplicates: true,
-      }),
+        { onConflict: 'skip' },
+      ),
     ),
   );
   const repo = new WorkItemRepo(db, audit, [], testProjectGrant(projects));
@@ -101,8 +99,8 @@ export function fakeWorkApi(
     await seeded;
     return (await repo.read({ projectId, id })).item;
   };
-  const store = async (projectId: string, id: string, changes: Prisma.WorkItemUpdateInput) => {
-    await db.workItem.update({ where: { projectId_id: { projectId, id } }, data: changes });
+  const store = async (projectId: string, id: string, changes: Record<string, unknown>) => {
+    await db.orm.public.WorkItem.where({ projectId, id }).updateFirst(changes as never);
   };
   const run = async (
     caller: WorkCaller,
@@ -143,7 +141,7 @@ export function fakeWorkApi(
     };
     if (pr !== null) {
       // Prisma Json boundary: the recorded policy result is already plain JSON data.
-      await store(caller.projectId, id, { draftPr: pr as Prisma.InputJsonValue });
+      await store(caller.projectId, id, { draftPr: pr });
     }
     receipts.set(key, { content, result });
     return result;
@@ -180,5 +178,5 @@ export function fakeWorkApi(
       throw new WorkError('QUESTION_NOT_PENDING', 'This question is no longer pending');
     },
   };
-  return { repo, commands, calls, timeline };
+  return { repo, commands, calls, timeline, ready: seeded };
 }

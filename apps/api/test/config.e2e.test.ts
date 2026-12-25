@@ -25,9 +25,10 @@ describe.skipIf(!dbTestEnabled)('config export endpoint (e2e)', () => {
   const fixture = setupAuthDatabase();
   let app!: INestApplication;
   const exports = () =>
-    fixture.db.auditEntry.findMany({
-      where: { projectId: '12345', type: 'config.exported' },
-    });
+    fixture.db.orm.public.AuditEntry.where({
+      projectId: '12345',
+      eventType: 'config.exported',
+    }).all();
 
   beforeEach(async () => {
     const built = await appFromConfigFile(fixture, FAKE_CONFIG_PATH);
@@ -120,9 +121,9 @@ describe.skipIf(!dbTestEnabled)('config export endpoint (e2e)', () => {
       .expect(200);
     expect(await exports()).toHaveLength(2);
     for (const entry of await exports()) {
-      expect(entry.type).toBe('config.exported');
-      expect(entry.actor).toBe(CLIENTS.export.id);
-      expect(entry.projectId).toBe('12345');
+      expect(String(entry.eventType)).toBe('config.exported');
+      expect(String(entry.actor)).toBe(CLIENTS.export.id);
+      expect(String(entry.projectId)).toBe('12345');
       expect(entry.payload).toEqual({ exported: 'config' });
       // No config content enters the payload.
       expect(JSON.stringify(entry.payload)).not.toContain('Test Agent');

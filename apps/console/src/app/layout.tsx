@@ -1,23 +1,28 @@
 import './globals.css'; // First: declares the cascade-layer order before any Astryx CSS.
 
+import { Theme } from '@astryxdesign/core/theme';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Theme } from '@astryxdesign/core/theme';
 
 import { defaultThemeSlug, themes } from '../astryx-themes';
 import { ConsoleShell } from '../components/console-shell';
+import { QueryProvider } from '../components/query-provider';
+import { getSessionAccount } from '../lib/session';
 
 export const metadata: Metadata = {
   title: 'Graveshift Console',
-  description: 'A sample operations workspace for Graveshift',
+  description: 'Monitor services, investigate Work items, and publish draft pull requests.',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const account = await getSessionAccount();
   return (
     <html lang="en" data-theme="dark">
       <body>
         <Theme theme={themes[defaultThemeSlug]} mode="dark">
-          <ConsoleShell>{children}</ConsoleShell>
+          <QueryProvider initialAccount={account}>
+            <ConsoleShell>{children}</ConsoleShell>
+          </QueryProvider>
         </Theme>
       </body>
     </html>

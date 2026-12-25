@@ -12,23 +12,22 @@ describe.skipIf(!dbTestEnabled)('queued observation activation over Postgres', (
       agents: [agent({ autoFix: true }), ...PLATFORM_AGENTS.slice(1)],
     });
     try {
-      await flow.db.organization.create({ data: { name: 'Platform', slug: 'platform' } });
-      await flow.db.project.create({
-        data: {
-          projectId: caller.projectId,
-          orgId: (await flow.db.organization.findFirstOrThrow()).id,
-          name: 'Platform',
-          slug: 'platform',
-        },
+      const org = await flow.db.orm.public.Organization.create({
+        name: 'Platform',
+        slug: 'platform',
       });
-      await flow.db.deploy.create({
-        data: {
-          projectId: caller.projectId,
-          environment: 'production',
-          deploymentId: TEST_BASE_SHA,
-          title: 'platform-deploy',
-          dateStarted: new Date('2026-11-21T10:00:00.000Z'),
-        },
+      await flow.db.orm.public.Project.create({
+        projectId: caller.projectId,
+        orgId: org.id,
+        name: 'Platform',
+        slug: 'platform',
+      });
+      await flow.db.orm.public.Deploy.create({
+        projectId: caller.projectId,
+        environment: 'production',
+        deploymentId: TEST_BASE_SHA,
+        title: 'platform-deploy',
+        dateStarted: new Date('2026-11-21T10:00:00.000Z'),
       });
       const observe = await flow.platform.observe();
       const acknowledgements: string[] = [];
@@ -39,7 +38,7 @@ describe.skipIf(!dbTestEnabled)('queued observation activation over Postgres', (
         working: () => {},
         nak: () => acknowledgements.push('nak'),
         ackAck: async () => {
-          expect(await flow.db.fixAttempt.findFirst()).toMatchObject({
+          expect(await flow.db.orm.public.FixAttempt.first()).toMatchObject({
             state: 'completed',
             trigger: 'auto_fix',
           });
@@ -49,8 +48,14 @@ describe.skipIf(!dbTestEnabled)('queued observation activation over Postgres', (
       };
       await processQueued(delivery, observe, { grantedProjectIds: [caller.projectId] });
       expect(acknowledgements).toEqual(['ack']);
-      expect(await flow.db.workItem.count()).toBe(2);
-      expect(await flow.db.auditEntry.count({ where: { type: 'deployment.closed' } })).toBe(1);
+      expect(await flow.db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).toEqual({
+        total: 2,
+      });
+      expect(
+        await flow.db.orm.public.AuditEntry.where({ eventType: 'deployment.closed' }).aggregate(
+          (a) => ({ total: a.count() }),
+        ),
+      ).toEqual({ total: 1 });
     } finally {
       await flow.close();
     }

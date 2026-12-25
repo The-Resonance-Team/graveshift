@@ -40,7 +40,7 @@
     "./policy-context": "./src/policy-context.ts"
   },
   "scripts": {
-    "build": "bun build src/index.ts --target=node --packages=external --outfile=dist/index.js && bunx tsc --project tsconfig.build.json --emitDeclarationOnly && bun ../../scripts/finalize-contract.ts",
+    "build": "bun build src/index.ts --target=node --packages=external --outdir=dist --dts && rm -f dist/*.aot.ts && bun build src/index.ts --target=node --packages=external --outfile=dist/index.js && bun ../../scripts/finalize-contract.ts",
     "prepack": "bun run build",
     "typecheck": "bun check --no-script",
     "test": "bun test"

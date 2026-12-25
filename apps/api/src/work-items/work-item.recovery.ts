@@ -12,11 +12,14 @@ import {
   type HeartbeatResult,
   type WorkCaller,
 } from '@graveshift/work';
-import { Prisma } from '@prisma/client';
+import { and } from '@prisma/orm-postgres/orm-client';
 import { addMilliseconds } from 'date-fns';
 
 import type { AuditSink } from '../audit/audit.sink';
-import { assertWorker, databaseNow } from './work-item.lease';
+import { databaseNow } from '../prisma/raw';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
+import { assertWorker } from './work-item.lease';
 import { workAudit } from './work-item.mapper';
 import { recordResult, requireCommand } from './work-item.receipts';
 import {
@@ -28,7 +31,7 @@ import {
 } from './work-item.state';
 
 export async function heartbeat(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   input: Heartbeat,
@@ -42,26 +45,30 @@ export async function heartbeat(
   if (attempt?.id !== input.attemptId || attempt.workerId !== input.workerId)
     return { renewed: false };
   const now = await databaseNow(tx);
-  const changed = await tx.fixAttempt.updateMany({
-    where: {
-      projectId: caller.projectId,
-      id: input.attemptId,
-      workItemId: id,
-      workerId: input.workerId,
-      state: { in: ['claimed', 'running', 'publishing'] },
-      leaseUntil: { gt: now },
-      workItem: { is: { projectId: caller.projectId, id, activeAttemptId: input.attemptId } },
-    },
-    data: {
+  const changed = await tx.orm.public.FixAttempt.where({
+    projectId: caller.projectId,
+    id: input.attemptId,
+    workItemId: id,
+    workerId: input.workerId,
+  })
+    .where((m) => m.state.in(['claimed', 'running', 'publishing']))
+    .where((m) => m.leaseUntil.gt(now))
+    .where((m) =>
+      m.workItem.some({
+        projectId: caller.projectId,
+        id,
+        activeAttemptId: input.attemptId,
+      }),
+    )
+    .updateAndCount({
       leaseUntil: addMilliseconds(now, WORK_LEASE_MS),
       updatedAt: new Date(attempt.updatedAt),
-    },
-  });
-  return { renewed: changed.count === 1 };
+    });
+  return { renewed: changed === 1 };
 }
 
 export async function abandon(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   caller: WorkCaller,
   id: string,
@@ -93,11 +100,8 @@ export async function abandon(
     tx,
     caller,
     attempt,
-    { state: 'failed', result, leaseUntil: null },
-    {
-      leaseUntil: { lte: now },
-      publication: { equals: Prisma.DbNull },
-    },
+    { state: 'failed', result: result as never, leaseUntil: null },
+    (m) => and(m.leaseUntil.lte(now), m.publication.isNull()),
   );
   await recordResult(tx, caller, id, result);
   await audit.appendInTx(
@@ -113,7 +117,7 @@ export async function abandon(
 }
 
 export async function abortPublication(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   caller: WorkCaller,
   id: string,
@@ -148,9 +152,9 @@ export async function abortPublication(
   await fenceWork(tx, caller, id, snapshot, { activeAttemptId: null });
   await fenceAttempt(tx, caller, attempt, {
     state: 'failed',
-    publication: Prisma.DbNull,
+    publication: null,
     baseSha: null,
-    result,
+    result: result as never,
     leaseUntil: null,
   });
   await recordResult(tx, caller, id, result);

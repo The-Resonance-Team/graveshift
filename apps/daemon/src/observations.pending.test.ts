@@ -21,11 +21,14 @@ async function blockWrite(flow: Flow, id: string) {
 }
 
 async function unblockWrite(flow: Flow, id: string) {
-  await flow.db.$transaction(async (tx) => {
-    await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-    await tx.auditEntry.delete({
-      where: { projectId_eventKey: { projectId: caller.projectId, eventKey: writeKey(id) } },
-    });
+  await flow.db.transaction(async (tx) => {
+    await tx.execute(
+      tx.raw.sql`SET LOCAL session_replication_role = replica`.affectedCount().build(),
+    );
+    await tx.orm.public.AuditEntry.where({
+      projectId: caller.projectId,
+      eventKey: writeKey(id),
+    }).deleteFirst();
   });
 }
 
@@ -57,7 +60,9 @@ describe.skipIf(!dbTestEnabled)('retained outcomes over Postgres', () => {
       severity: 'warning',
     });
     expect(activeCalls(flow)).toBe(2);
-    expect(await flow.db.haunting.count()).toBe(0);
+    expect(await flow.db.orm.public.Haunting.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 0,
+    });
   });
 
   test('failed outcomes are bounded and the oldest is evicted first', async () => {

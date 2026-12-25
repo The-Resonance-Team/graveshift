@@ -43,9 +43,6 @@ export function renderPrBody({
   files,
   verification,
 }: PrBodyInput): string {
-  const evidence = diagnosis.evidence
-    .map((e) => `- \`${outboundLine(e.ref)}\`: ${outboundText(e.excerpt)}`)
-    .join('\n');
   const redacted = outboundText(
     [
       `## Exorcism for incident \`${outboundLine(incident.id)}\``,
@@ -54,11 +51,8 @@ export function renderPrBody({
       `**Category:** ${outboundLine(category)}  `,
       `**Confidence:** ${Math.round(diagnosis.confidence * 100)}%`,
       '',
-      '### Root cause',
+      '### Diagnosis summary',
       diagnosis.rootCause,
-      '',
-      '### Evidence',
-      evidence,
       '',
       '### Changed files',
       files.map((f) => `- \`${outboundLine(f)}\``).join('\n'),
