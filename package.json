@@ -26,10 +26,10 @@
     "generate:check": "bun run --filter @graveshift/api-contract generate:check",
     "migrate:drift:check": "bun run --filter @graveshift/api prisma:drift:check",
     "migrate:drift:local": "bun run --filter @graveshift/api prisma:drift:local",
+    "db:verify": "bun run --filter @graveshift/api db:verify",
     "mcp:drift:check": "bun run --filter @graveshift/mcp-client drift:check",
     "build": "bun run build:contracts && bun build apps/daemon/src/main.ts --target=bun --outdir=node_modules/.cache/graveshift-build/daemon && bun build packages/actuator/src/main.ts --target=bun --outdir=node_modules/.cache/graveshift-build/actuator && bun run build:console",
-    "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test:check && bun run test",
-    "postinstall": "bun run --filter @graveshift/api prisma:generate"
+    "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test:check && bun run test"
   },
   "devDependencies": {
     "@date-fns/tz": "1.5.0",
@@ -49,10 +49,20 @@
     "dotenv": "18.0.10",
     "emulate": "0.15.0",
     "fast-check": "4.11.0",
-    "prisma": "7.10.1",
+    "prisma": "^8.0.1",
     "reflect-metadata": "0.2.2",
     "typescript": "7.0.2",
     "zod": "4.6.7"
+  },
+  "dependencies": {
+    "@prisma/orm-family-sql": "^8.0.1",
+    "@prisma/orm-framework": "^8.0.1",
+    "@prisma/orm-postgres": "^8.0.1",
+    "@prisma/orm-target-postgres": "^8.0.1",
+    "@prisma/orm-toolchain": "^8.0.1",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
+    "temporal-polyfill": "^1.0.9"
   },
   "patchedDependencies": {
     "openapi-typescript@7.13.0": "patches/openapi-typescript@7.13.0.patch"

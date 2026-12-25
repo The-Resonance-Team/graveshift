@@ -12,9 +12,11 @@ describe('recorded Haunting projection', () => {
       diagnosis: HAUNTING_FIXTURE.incident.diagnosis ?? null,
       pr: HAUNTING_FIXTURE.pr ?? null,
     };
-    const restored = toRecordedHaunting(row);
+    // A JSONB round-trip drops optional undefined keys, as Postgres does.
+    const storedRow = JSON.parse(JSON.stringify(row));
+    const restored = toRecordedHaunting(storedRow);
     expect(restored).toEqual(HAUNTING_FIXTURE);
-    expect(appliedSeq(row)).toBe(7);
+    expect(appliedSeq(storedRow)).toBe(7);
     expect(JSON.stringify(restored)).not.toContain('auditSeq');
     expect(JSON.stringify(stored)).not.toContain(HAUNTING_SECRET);
   });

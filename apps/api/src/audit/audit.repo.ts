@@ -7,9 +7,9 @@ import {
   verifyEntries,
 } from '@graveshift/core';
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../infra/prisma.service';
+import { advisoryLock } from '../prisma/raw';
 import { AuditConflict } from './audit.errors';
 import { auditFacts, normalizeDraft, toAuditEntry } from './audit.mapper';
 import { AUDIT_SELECT } from './audit.select';
@@ -20,7 +20,7 @@ import {
   type AuditTransaction,
 } from './audit.sink';
 import { inAuditTransaction } from './audit.transaction';
-import type { AuditPage, PolicyUsage, UsageRow } from './audit.types';
+import type { AuditPage, PolicyUsage } from './audit.types';
 import { parsePolicyUsage, usageQuery } from './audit.usage';
 
 /**
@@ -57,34 +57,35 @@ export class AuditRepo implements AuditSink, AuditReader {
     projectId: string,
     draft: ReturnType<typeof normalizeDraft>,
   ): Promise<AuditEntry> {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${projectId}, 0))::text`;
-    const prior = await tx.auditEntry.findUnique({
-      where: { projectId_eventKey: { projectId, eventKey: draft.key } },
-      select: AUDIT_SELECT,
-    });
+    await advisoryLock(tx, projectId);
+    const prior = await tx.orm.public.AuditEntry.where({
+      projectId,
+      eventKey: draft.key,
+    })
+      .select(...AUDIT_SELECT)
+      .first();
     if (prior) {
       const entry = toAuditEntry(prior);
       if (auditFacts(entry) !== auditFacts(draft)) throw new AuditConflict();
       return entry;
     }
-    const head = await tx.auditEntry.findFirst({
-      where: { projectId },
-      orderBy: { seq: 'desc' },
-      select: AUDIT_SELECT,
-    });
+    const head = await tx.orm.public.AuditEntry.where({ projectId })
+      .select(...AUDIT_SELECT)
+      .orderBy((m) => m.seq.desc())
+      .first();
     const prevHash = head?.hash ?? GENESIS_HASH;
     const entry = makeAuditEntry((head?.seq ?? 0) + 1, new Date().toISOString(), draft, prevHash);
-    const row = await tx.auditEntry.create({
-      data: {
-        ...entry,
-        at: new Date(entry.at),
-        projectId,
-        eventKey: draft.key,
-        incidentId: entry.incidentId ?? null,
-        // Adapter boundary: the validated Zod JSON value is the Prisma JSONB input.
-        payload: entry.payload as Prisma.InputJsonValue,
-      },
-      select: AUDIT_SELECT,
+    const row = await tx.orm.public.AuditEntry.create({
+      seq: entry.seq,
+      actor: entry.actor,
+      eventType: entry.type,
+      hash: entry.hash,
+      prevHash: entry.prevHash,
+      at: new Date(entry.at),
+      projectId,
+      eventKey: draft.key,
+      incidentId: entry.incidentId ?? null,
+      payload: entry.payload as never,
     });
     return toAuditEntry(row);
   }
@@ -97,28 +98,27 @@ export class AuditRepo implements AuditSink, AuditReader {
     projectId: string,
     { afterSeq = 0, limit = 100 }: AuditPage = {},
   ): Promise<AuditEntry[]> {
-    const rows = await this.prisma.auditEntry.findMany({
-      where: { projectId, seq: { gt: afterSeq } },
-      orderBy: { seq: 'asc' },
-      take: limit,
-      select: AUDIT_SELECT,
-    });
+    const rows = await this.prisma.orm.public.AuditEntry.where({ projectId })
+      .where((m) => m.seq.gt(afterSeq))
+      .select(...AUDIT_SELECT)
+      .orderBy((m) => m.seq.asc())
+      .limit(limit)
+      .all();
     return rows.map(toAuditEntry);
   }
 
   async verifyChain(projectId: string): Promise<VerifyResult> {
-    const rows = await this.prisma.auditEntry.findMany({
-      where: { projectId },
-      orderBy: { seq: 'asc' },
-      select: AUDIT_SELECT,
-    });
+    const rows = await this.prisma.orm.public.AuditEntry.where({ projectId })
+      .select(...AUDIT_SELECT)
+      .orderBy((m) => m.seq.asc())
+      .all();
     return verifyEntries(rows.map(toAuditEntry));
   }
 
   async policyUsage(projectId: string, service: string, incidentId: string): Promise<PolicyUsage> {
-    const rows = await this.prisma.$queryRaw<UsageRow[]>(
-      usageQuery(projectId, service, incidentId),
+    const rows = await this.prisma.client.query(
+      usageQuery(this.prisma.client, projectId, service, incidentId),
     );
-    return parsePolicyUsage(rows);
+    return parsePolicyUsage([...rows]);
   }
 }

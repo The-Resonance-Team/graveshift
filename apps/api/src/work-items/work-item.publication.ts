@@ -11,7 +11,8 @@ import {
   type WorkCaller,
   type WorkSnapshot,
 } from '@graveshift/work';
-import type { Prisma } from '@prisma/client';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 
 import type { AuditSink } from '../audit/audit.sink';
 import { assertWorker, publicationOwner, requireLiveLease } from './work-item.lease';
@@ -20,7 +21,7 @@ import { recordResult, requireCommand } from './work-item.receipts';
 import { activeAttempt, fenceAttempt, fenceWork, loadWork } from './work-item.state';
 
 export async function beginPublication(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   caller: WorkCaller,
   id: string,
@@ -40,10 +41,10 @@ export async function beginPublication(
     attempt,
     {
       state: 'publishing',
-      publication: input.intent,
+      publication: input.intent as never,
       baseSha: input.intent.baseSha,
     },
-    { leaseUntil: { gt: now } },
+    (m) => m.leaseUntil.gt(now),
   );
   await audit.appendInTx(
     tx,
@@ -58,7 +59,7 @@ export async function beginPublication(
 }
 
 export async function recordPublication(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   caller: WorkCaller,
   id: string,
   input: RecordPublication,
@@ -81,18 +82,18 @@ export async function recordPublication(
     throw new WorkError('INVALID_OUTCOME', 'A known Exorcism cannot be replaced');
   }
   await fenceWork(tx, caller, id, snapshot, {
-    draftPr: input.pr,
+    draftPr: input.pr as never,
   });
   await fenceAttempt(tx, caller, attempt, {
     state: 'publishing',
-    publication: input.pr,
+    publication: input.pr as never,
     ...ownership,
   });
   return loadWork(tx, { projectId: caller.projectId, id });
 }
 
 export async function finishAttempt(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   audit: AuditSink,
   caller: WorkCaller,
   id: string,
@@ -155,8 +156,8 @@ export async function finishAttempt(
     tx,
     caller,
     attempt,
-    { state: input.state, result, leaseUntil: null },
-    now === undefined ? {} : { leaseUntil: { gt: now } },
+    { state: input.state, result: result as never, leaseUntil: null },
+    now === undefined ? undefined : (m) => m.leaseUntil.gt(now),
   );
   await recordResult(tx, caller, id, result);
   await audit.appendInTx(

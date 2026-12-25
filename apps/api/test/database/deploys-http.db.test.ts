@@ -1,3 +1,4 @@
+import { all } from '@prisma/orm-postgres/orm-client';
 import { createInMemoryPublisher } from '@graveshift/events/testing';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -35,15 +36,18 @@ describe.skipIf(!dbTestEnabled)('v3 deployment HTTP with real stores', () => {
 
   beforeEach(async () => {
     await resetDatabase(db);
-    await db.organization.deleteMany();
+    await db.orm.public.Organization.where(all()).deleteAll();
   });
 
   afterAll(async () => db.onModuleDestroy());
 
   async function boot() {
-    const org = await db.organization.create({ data: { name: 'Alpha', slug: 'alpha' } });
-    await db.project.create({
-      data: { projectId: '1001', orgId: org.id, name: 'First', slug: 'first' },
+    const org = await db.orm.public.Organization.create({ name: 'Alpha', slug: 'alpha' });
+    await db.orm.public.Project.create({
+      projectId: '1001',
+      orgId: org.id,
+      name: 'First',
+      slug: 'first',
     });
     const identity = new PrismaIdentityRepo(db);
     await identity.addOAuthClient({
@@ -107,13 +111,22 @@ describe.skipIf(!dbTestEnabled)('v3 deployment HTTP with real stores', () => {
         ),
       );
       expect(responses.map((response) => response.status).sort()).toEqual([200, 201]);
-      expect(await db.deploy.count({ where: { projectId: '1001', deploymentId: SHA } })).toBe(1);
       expect(
-        await db.auditEntry.count({ where: { projectId: '1001', type: 'deploy.created' } }),
-      ).toBe(1);
-      const stored = await db.deploy.findFirstOrThrow({ where: { deploymentId: SHA } });
-      expect(stored.title).toBe('ci-deploy');
-      expect(stored.deploymentId).toBe(SHA);
+        await db.orm.public.Deploy.where({ projectId: '1001', deploymentId: SHA }).aggregate(
+          (a) => ({
+            total: a.count(),
+          }),
+        ),
+      ).toEqual({ total: 1 });
+      expect(
+        await db.orm.public.AuditEntry.where({
+          projectId: '1001',
+          eventType: 'deploy.created',
+        }).aggregate((a) => ({ total: a.count() })),
+      ).toEqual({ total: 1 });
+      const stored = await db.orm.public.Deploy.where({ deploymentId: SHA }).firstOrThrow();
+      expect(String(stored.title)).toBe('ci-deploy');
+      expect(String(stored.deploymentId)).toBe(SHA);
     } finally {
       await close();
     }
@@ -125,9 +138,12 @@ describe.skipIf(!dbTestEnabled)('v3 deployment HTTP with real stores', () => {
     if (running === undefined) throw new Error('Test application did not boot');
     try {
       // A real Organization and Project in the database, outside the client's Organization.
-      const foreign = await db.organization.create({ data: { name: 'Beta', slug: 'beta' } });
-      await db.project.create({
-        data: { projectId: '2001', orgId: foreign.id, name: 'Foreign', slug: 'foreign' },
+      const foreign = await db.orm.public.Organization.create({ name: 'Beta', slug: 'beta' });
+      await db.orm.public.Project.create({
+        projectId: '2001',
+        orgId: foreign.id,
+        name: 'Foreign',
+        slug: 'foreign',
       });
 
       const ownOrgRoute = `/api/organizations/${org.id}/projects/2001/deployments`;
@@ -158,8 +174,12 @@ describe.skipIf(!dbTestEnabled)('v3 deployment HTTP with real stores', () => {
         .send(posted)
         .expect(403);
 
-      expect(await db.deploy.count()).toBe(0);
-      expect(await db.auditEntry.count()).toBe(0);
+      expect(await db.orm.public.Deploy.aggregate((a) => ({ total: a.count() }))).toEqual({
+        total: 0,
+      });
+      expect(await db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).toEqual({
+        total: 0,
+      });
     } finally {
       await close();
     }

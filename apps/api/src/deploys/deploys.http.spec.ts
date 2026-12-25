@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
-import { dbTestEnabled } from '../../test/database/fixtures';
+import { countRows, dbTestEnabled } from '../../test/database/fixtures';
 import {
   bearer,
   buildDeployTestApp,
@@ -40,15 +40,15 @@ describe.skipIf(!dbTestEnabled)('deployment routes (HTTP)', () => {
   const seedRows = async (
     rows: ReadonlyArray<readonly [projectId: string, deploymentId: string, environment: string]>,
   ) => {
-    await context.db.deploy.createMany({
-      data: rows.map(([projectId, deploymentId, environment]) => ({
+    await context.db.orm.public.Deploy.createAll(
+      rows.map(([projectId, deploymentId, environment]) => ({
         projectId,
         deploymentId,
         environment,
         title: 'seed',
         dateStarted: new Date(STARTED),
       })),
-    });
+    );
   };
 
   test('POST appends a Deployment with a commit SHA and no internal row id', async () => {
@@ -73,7 +73,7 @@ describe.skipIf(!dbTestEnabled)('deployment routes (HTTP)', () => {
     expect(result.body.id).toBeUndefined();
     expect(result.body.releaseId).toBeUndefined();
     expect(result.body.projectIds).toBeUndefined();
-    expect(await context.db.deploy.count()).toBe(1);
+    expect(await countRows(context.db.orm.public.Deploy)).toBe(1);
   });
 
   test('POST with org:ci targets another Project in the same Organization', async () => {
@@ -110,7 +110,7 @@ describe.skipIf(!dbTestEnabled)('deployment routes (HTTP)', () => {
       environment: 'canary',
       dateStarted: STARTED,
     }).expect(403);
-    expect(await context.db.deploy.count()).toBe(3);
+    expect(await countRows(context.db.orm.public.Deploy)).toBe(3);
   });
 
   test('a foreign Organization returns 403', async () => {
@@ -134,7 +134,7 @@ describe.skipIf(!dbTestEnabled)('deployment routes (HTTP)', () => {
       environment: 'production',
       dateStarted: STARTED,
     }).expect(403);
-    expect(await context.db.deploy.count()).toBe(3);
+    expect(await countRows(context.db.orm.public.Deploy)).toBe(3);
   });
 
   test('a missing scope returns 403', async () => {
@@ -200,15 +200,15 @@ describe.skipIf(!dbTestEnabled)('deployment routes (HTTP)', () => {
       dateStarted: STARTED,
     };
     const first = await create(token, context.orgA, context.projectA, body).expect(201);
-    const rowsAfterFirst = await context.db.deploy.count();
-    const entriesAfterFirst = await context.db.auditEntry.count();
+    const rowsAfterFirst = await countRows(context.db.orm.public.Deploy);
+    const entriesAfterFirst = await countRows(context.db.orm.public.AuditEntry);
     const second = await create(token, context.orgA, context.projectA, {
       ...body,
       title: 'changed title',
     }).expect(200);
     expect(second.body).toEqual(first.body);
-    expect(await context.db.deploy.count()).toBe(rowsAfterFirst);
-    expect(await context.db.auditEntry.count()).toBe(entriesAfterFirst);
+    expect(await countRows(context.db.orm.public.Deploy)).toBe(rowsAfterFirst);
+    expect(await countRows(context.db.orm.public.AuditEntry)).toBe(entriesAfterFirst);
   });
 
   test('GET lists only the route Project Deployments even for org:read', async () => {
@@ -291,6 +291,6 @@ describe.skipIf(!dbTestEnabled)('deployment routes (HTTP)', () => {
     expect(typeof result.body.environment).toBe('string');
     expect(result.body.environment).toBe('sandbox');
     expect(result.body.environmentId).toBeUndefined();
-    expect(await context.db.deploy.count()).toBe(5);
+    expect(await countRows(context.db.orm.public.Deploy)).toBe(5);
   });
 });

@@ -1,8 +1,7 @@
 import 'reflect-metadata';
+import type { AuditDraft, AuditEntry } from '@graveshift/core';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
-import type { AuditDraft, AuditEntry } from '@graveshift/core';
-import type { AuditEntry as PrismaAuditEntry } from '@prisma/client';
 import { describe, expect, test } from 'bun:test';
 
 import { PrismaInfraModule } from '../infra/prisma.module';
@@ -12,55 +11,87 @@ import { ProjectGrant } from '../internal/project-grant';
 import { AuditRepo } from './audit.repo';
 import { AUDIT_READER, AUDIT_SINK, type AuditReader, type AuditSink } from './audit.sink';
 import { AuditModule } from './audit.module';
+import type { AuditRow } from './audit.select';
 
-type StoredRow = PrismaAuditEntry & { eventKey: string | null };
+type StoredRow = AuditRow & { projectId: string; eventKey: string | null };
 
 /** A fake store behind PrismaService. The test asserts only through the two seam tokens. */
 function fakePrisma() {
   const byProject = new Map<string, StoredRow[]>();
   const rows = () => [...byProject.values()].flat();
+  type Predicate = (row: StoredRow) => boolean;
 
-  const findMany = async (args: { where: { projectId: string } }) =>
-    rows()
-      .filter((row) => row.projectId === args.where.projectId)
-      .sort((left, right) => left.seq - right.seq);
-
-  const tx = {
-    $queryRaw: async () => [],
-    auditEntry: {
-      findUnique: async ({
-        where,
-      }: {
-        where: { projectId_eventKey: { projectId: string; eventKey: string } };
-      }) =>
-        rows().find(
-          (row) =>
-            row.projectId === where.projectId_eventKey.projectId &&
-            row.eventKey === where.projectId_eventKey.eventKey,
-        ) ?? null,
-      findFirst: async ({ where }: { where: { projectId: string } }) =>
-        rows()
-          .filter((row) => row.projectId === where.projectId)
-          .sort((left, right) => right.seq - left.seq)[0] ?? null,
-      create: async ({ data }: { data: StoredRow }) => {
+  // Chainable fake of the v8 ORM collection: where/select/orderBy/limit return the
+  // same builder with accumulated predicates, so production query chains execute as written.
+  const collection = (predicates: Predicate[] = [], descending = false): any => {
+    const matches = () => {
+      const found = rows().filter((row) => predicates.every((p) => p(row)));
+      return descending ? [...found].reverse() : found;
+    };
+    const api: any = {
+      where: (criteria: any) => {
+        const predicate: Predicate =
+          typeof criteria === 'function'
+            ? () => true
+            : (row) =>
+                Object.entries(criteria).every(
+                  ([key, value]) => (row as unknown as Record<string, unknown>)[key] === value,
+                );
+        return collection([...predicates, predicate], descending);
+      },
+      select: () => api,
+      orderBy: (order: any) => {
+        const list = Array.isArray(order) ? order : [order];
+        return collection(
+          predicates,
+          list.some((item) => String(item).includes('desc()')),
+        );
+      },
+      limit: () => api,
+      offset: () => api,
+      first: async () => matches()[0] ?? null,
+      firstOrThrow: async () => {
+        const row = matches()[0];
+        if (!row) throw new Error('Record not found');
+        return row;
+      },
+      all: async () => matches(),
+      create: async (data: StoredRow) => {
         byProject.set(data.projectId, [...(byProject.get(data.projectId) ?? []), data]);
         return data;
       },
+      updateFirst: async (data: Partial<StoredRow>) => {
+        const target = matches()[0];
+        if (!target) return null;
+        Object.assign(target, data);
+        return target;
+      },
+    };
+    return api;
+  };
+
+  const tx = {
+    raw: {
+      sql: () => ({ affectedCount: () => ({ build: () => ({}) }) }),
     },
+    execute: async () => ({ affectedRows: 0 }),
+    orm: { public: { AuditEntry: collection() } },
   };
 
   const prisma = {
-    $transaction: (work: (client: typeof tx) => Promise<unknown>) => work(tx),
-    $queryRaw: async () => [
-      {
-        actionsLast10Min: 0n,
-        diagnosisLoops: 0n,
-        modelCalls: 0n,
-        unknownCosts: 0n,
-        spentUsd: null,
-      },
-    ],
-    auditEntry: { findMany },
+    transaction: (work: (client: typeof tx) => Promise<unknown>) => work(tx),
+    client: {
+      query: async () => [
+        {
+          actionsLast10Min: 0n,
+          diagnosisLoops: 0n,
+          modelCalls: 0n,
+          unknownCosts: 0n,
+          spentUsd: null,
+        },
+      ],
+    },
+    orm: { public: { AuditEntry: collection() } },
   } as unknown as PrismaService;
   return prisma;
 }

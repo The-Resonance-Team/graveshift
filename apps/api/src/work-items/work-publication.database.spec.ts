@@ -82,7 +82,9 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item publication', () => {
         input: { kind: 'fix_now', body: {} },
       }),
     ).toEqual({ kind: 'fix', result });
-    expect(await fixture.db.fixAttempt.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('an unconfirmed remote write cannot be ended as an ordinary failure', async () => {

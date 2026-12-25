@@ -64,7 +64,9 @@ describe.skipIf(!dbTestEnabled)('Postgres audit append', () => {
       Array.from({ length: 12 }, () => audit.append('project-1', draft)),
     );
     expect(results.every((entry) => entry.hash === results[0]?.hash && entry.seq === 1)).toBe(true);
-    expect(await db.auditEntry.count()).toBe(1);
+    expect(await db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   }, 15_000);
 
   test('a repeated key with reordered facts returns the original timestamp and hash', async () => {
@@ -77,7 +79,9 @@ describe.skipIf(!dbTestEnabled)('Postgres audit append', () => {
       payload: { a: { b: 3, y: 1 }, z: 2 },
     });
     expect(repeated).toEqual(first);
-    expect(await db.auditEntry.count()).toBe(1);
+    expect(await db.orm.public.AuditEntry.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 
   test.each([

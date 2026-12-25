@@ -42,9 +42,9 @@
         "vitest/require-mock-type-parameters": "off"
       }
     },
-    // Generated contract types grow with every route; their line count is owned by the generator, not by hand-written code.
+    // Generated contract types and migrations grow with every route/migration; line count is not hand-authored.
     {
-      "files": ["**/generated/**"],
+      "files": ["**/generated/**", "apps/api/src/prisma/contract.d.ts", "apps/api/migrations/**"],
       "rules": {
         "max-lines": "off"
       }

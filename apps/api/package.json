@@ -8,10 +8,12 @@
     "start:stdio": "bun src/stdio.ts",
     "test": "bun test",
     "typecheck": "bun check --no-script",
-    "prisma:generate": "prisma generate",
-    "prisma:validate": "prisma validate",
+    "db:emit": "bun x --bun --no-install prisma contract emit",
+    "db:verify": "bun x --bun --no-install prisma db verify",
+    "db:migrate": "bun x --bun --no-install prisma db migrate",
+    "db:plan": "bun x --bun --no-install prisma migration plan",
     "prisma:drift:check": "bun scripts/check-prisma-drift.ts",
-    "prisma:drift:local": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma --exit-code"
+    "prisma:drift:local": "bun run db:verify"
   },
   "dependencies": {
     "@date-fns/tz": "1.5.0",
@@ -39,8 +41,8 @@
     "@nestjs/platform-express": "12.7.0",
     "@nestjs/swagger": "12.1.3",
     "@nestjs/throttler": "6.8.0",
-    "@prisma/adapter-pg": "7.10.1",
-    "@prisma/client": "7.10.1",
+    "@prisma/orm-postgres": "^8.0.1",
+    "temporal-polyfill": "^1.0.9",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
     "date-fns": "4.4.0",

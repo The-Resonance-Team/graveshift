@@ -46,9 +46,12 @@ describe.skipIf(!dbTestEnabled)('Deployment closure owns ADR-0027', () => {
   });
   beforeEach(async () => {
     await resetDatabase(db);
-    const org = await db.organization.create({ data: { name: 'Closure', slug: 'closure' } });
-    await db.project.create({
-      data: { projectId: 'project-1', orgId: org.id, name: 'Closure', slug: 'closure' },
+    const org = await db.orm.public.Organization.create({ name: 'Closure', slug: 'closure' });
+    await db.orm.public.Project.create({
+      projectId: 'project-1',
+      orgId: org.id,
+      name: 'Closure',
+      slug: 'closure',
     });
   });
   afterAll(async () => db?.onModuleDestroy());
@@ -70,7 +73,10 @@ describe.skipIf(!dbTestEnabled)('Deployment closure owns ADR-0027', () => {
   }
 
   const closedEvents = () =>
-    db.auditEntry.findMany({ where: { projectId: 'project-1', type: 'deployment.closed' } });
+    db.orm.public.AuditEntry.where({
+      projectId: 'project-1',
+      eventType: 'deployment.closed',
+    }).all();
 
   test('the opening pair closes its Deployment and appends deployment.closed', async () => {
     const closure = await setup();

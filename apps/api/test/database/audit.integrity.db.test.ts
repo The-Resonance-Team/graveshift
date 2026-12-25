@@ -1,13 +1,28 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
-import { AuditRepo } from '../../src/audit/audit.repo';
 import { verifyEntries } from '@graveshift/core';
+
+import { AuditRepo } from '../../src/audit/audit.repo';
+import type { PostgresClient, PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../../src/prisma/contract.d.js';
 import type { PrismaService } from '../../src/infra/prisma.service';
 import { dbTestEnabled, openTestDatabase, resetDatabase } from './fixtures';
 
 const draft = { key: 'producer:1', actor: 'fixture', type: 'test.event', payload: { n: 1 } };
 let db: PrismaService;
 let audit: AuditRepo;
+
+function rawExec(
+  q: PostgresClient<Contract> | PostgresTransactionContext<Contract>,
+  sql: string,
+): Promise<unknown> {
+  return q.execute(
+    q.raw
+      .sql([sql] as unknown as TemplateStringsArray)
+      .affectedCount()
+      .build(),
+  );
+}
 
 describe.skipIf(!dbTestEnabled)('Postgres audit integrity', () => {
   beforeAll(async () => {
@@ -19,18 +34,16 @@ describe.skipIf(!dbTestEnabled)('Postgres audit integrity', () => {
 
   test('raw UPDATE and DELETE are rejected by the migrated Postgres triggers', async () => {
     await audit.append('project-1', draft);
-    await expect(
-      Promise.resolve(db.$executeRaw`UPDATE audit_entries SET actor = 'forged'`),
-    ).rejects.toThrow('append-only');
-    await expect(Promise.resolve(db.$executeRaw`DELETE FROM audit_entries`)).rejects.toThrow(
+    await expect(rawExec(db.client, `UPDATE audit_entries SET actor = 'forged'`)).rejects.toThrow(
       'append-only',
     );
+    await expect(rawExec(db.client, 'DELETE FROM audit_entries')).rejects.toThrow('append-only');
     expect(await audit.verifyChain('project-1')).toEqual({ ok: true, length: 1 });
   });
 
   test.each([
     { actor: 'forged' },
-    { type: 'forged' },
+    { eventType: 'forged' },
     { payload: { n: 99 } },
     { at: new Date('2000-01-01T00:00:00.000Z') },
     { incidentId: 'forged' },
@@ -38,12 +51,11 @@ describe.skipIf(!dbTestEnabled)('Postgres audit integrity', () => {
   ])('verification detects bypassed field tampering: %j', async (data) => {
     await audit.append('project-1', draft);
     await audit.append('project-1', { ...draft, key: 'producer:2' });
-    await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-      await tx.auditEntry.update({
-        where: { projectId_seq: { projectId: 'project-1', seq: 1 } },
-        data,
-      });
+    await db.transaction(async (tx) => {
+      await rawExec(tx, 'SET LOCAL session_replication_role = replica');
+      await tx.orm.public.AuditEntry.where({ projectId: 'project-1', seq: 1 }).updateFirst(
+        data as never,
+      );
     });
     expect(await audit.verifyChain('project-1')).toEqual({
       ok: false,
@@ -54,11 +66,10 @@ describe.skipIf(!dbTestEnabled)('Postgres audit integrity', () => {
 
   test('verification detects a bypassed previous-hash edit', async () => {
     await audit.append('project-1', draft);
-    await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-      await tx.auditEntry.update({
-        where: { projectId_seq: { projectId: 'project-1', seq: 1 } },
-        data: { prevHash: 'f'.repeat(64) },
+    await db.transaction(async (tx) => {
+      await rawExec(tx, 'SET LOCAL session_replication_role = replica');
+      await tx.orm.public.AuditEntry.where({ projectId: 'project-1', seq: 1 }).updateFirst({
+        prevHash: 'f'.repeat(64),
       });
     });
     expect(await audit.verifyChain('project-1')).toEqual({
@@ -70,11 +81,10 @@ describe.skipIf(!dbTestEnabled)('Postgres audit integrity', () => {
 
   test('verification detects a bypassed sequence edit', async () => {
     await audit.append('project-1', draft);
-    await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-      await tx.auditEntry.update({
-        where: { projectId_seq: { projectId: 'project-1', seq: 1 } },
-        data: { seq: 2 },
+    await db.transaction(async (tx) => {
+      await rawExec(tx, 'SET LOCAL session_replication_role = replica');
+      await tx.orm.public.AuditEntry.where({ projectId: 'project-1', seq: 1 }).updateFirst({
+        seq: 2,
       });
     });
     expect(await audit.verifyChain('project-1')).toEqual({
@@ -92,9 +102,9 @@ describe.skipIf(!dbTestEnabled)('Postgres audit integrity', () => {
           .then(() => undefined),
       Promise.resolve(),
     );
-    await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-      await tx.auditEntry.delete({ where: { projectId_seq: { projectId: 'project-1', seq: 2 } } });
+    await db.transaction(async (tx) => {
+      await rawExec(tx, 'SET LOCAL session_replication_role = replica');
+      await tx.orm.public.AuditEntry.where({ projectId: 'project-1', seq: 2 }).deleteFirst();
     });
     expect(await audit.verifyChain('project-1')).toEqual({
       ok: false,

@@ -5,7 +5,6 @@ import {
   RecordedHauntingSchema,
   type RecordedHaunting,
 } from '@graveshift/core/recorded';
-import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
 import type { HauntingRow } from './haunting.select';
@@ -52,15 +51,15 @@ export function hauntingData(view: RecordedHaunting, auditSeq: number) {
       ...(view.category === undefined ? {} : { category: view.category }),
       auditSeq,
     },
-    diagnosis: incident.diagnosis ?? Prisma.DbNull,
+    diagnosis: incident.diagnosis ?? null,
     detections: view.detections,
-    pr: view.pr ?? Prisma.DbNull,
+    pr: view.pr ?? null,
     timeline: view.timeline ?? [],
     deploymentId: view.deploymentId ?? null,
     deploymentEnvironment: view.deploymentEnvironment ?? null,
     openedAt: new Date(incident.openedAt),
     updatedAt: new Date(incident.updatedAt),
-  } satisfies Omit<Prisma.HauntingCreateInput, 'projectId'>;
+  };
 }
 
 export function mergeRecorded(prior: RecordedHaunting | undefined, next: RecordedHaunting) {
