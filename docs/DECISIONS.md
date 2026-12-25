@@ -16,7 +16,7 @@ Prisma stores SHA-256 of the migration.sql bytes in `_prisma_migrations.checksum
 | After commit 20186f0 | `f251d5ebd26f8942cce524a7d662724c91f285a58557168ce4bc68c8276ff0f5` |
 | Current, after the `projectId` rewrite (ADR 0018) | `266ec8b5a19b51d405b3754780306bc1b032b3e3c2b15daa25de4ea4281fd518` |
 
-The current value was also read from `_prisma_migrations.checksum` after `prisma migrate deploy` on a local Docker Postgres (`postgres:18.7`, `deploy/compose/database-test.yml`). It equals the SHA-256 of the file.
+The current value was also read from `_prisma_migrations.checksum` after `prisma migrate deploy` on a local Docker Postgres (`postgres:19.7`, `deploy/compose/database-test.yml`). It equals the SHA-256 of the file.
 
 To reproduce the current value, run `shasum -a 256 apps/api/prisma/migrations/20261121052714_init/migration.sql`.
 

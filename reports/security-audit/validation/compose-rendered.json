@@ -119,8 +119,8 @@
       "entrypoint": null,
       "environment": {
         "BUN_RUNTIME_TRANSPILER_CACHE_PATH": "0",
-        "DATABASE_URL": "postgres://candy:@postgres:5432/candy",
-        "DATABASE_URL_STALE": "postgres://candy:@postgres:5432/candy_stale",
+        "DATABASE_URL": "postgres://candy:@postgres:19/candy",
+        "DATABASE_URL_STALE": "postgres://candy:@postgres:19/candy_stale",
         "GRAVESHIFT_API_INTERNAL_TOKEN": "DUMMY_PLATFORM_SECRET_MARKER_1234567890",
         "GRAVESHIFT_CONFIG_PATH": "/config/graveshift.config.yaml",
         "GRAVESHIFT_DAEMON_INTERNAL_TOKEN": "dummy-daemon-token-1234567890",
@@ -247,7 +247,7 @@
         "interval": "5s",
         "retries": 10
       },
-      "image": "postgres:18.7",
+      "image": "postgres:19.7",
       "networks": {
         "candy": null,
         "core": null
@@ -364,8 +364,8 @@
       ],
       "entrypoint": null,
       "environment": {
-        "DATABASE_URL": "postgres://candy:@postgres:5432/candy",
-        "DATABASE_URL_STALE": "postgres://candy:@postgres:5432/candy_stale",
+        "DATABASE_URL": "postgres://candy:@postgres:19/candy",
+        "DATABASE_URL_STALE": "postgres://candy:@postgres:19/candy_stale",
         "HAUNT_TOKEN": "",
         "OWNER_TOKEN": "",
         "PORT": "2601"
@@ -413,8 +413,8 @@
       "ALL"
     ],
     "environment": {
-      "DATABASE_URL": "postgres://candy:@postgres:5432/candy",
-      "DATABASE_URL_STALE": "postgres://candy:@postgres:5432/candy_stale",
+      "DATABASE_URL": "postgres://candy:@postgres:19/candy",
+      "DATABASE_URL_STALE": "postgres://candy:@postgres:19/candy_stale",
       "HAUNT_TOKEN": "",
       "OWNER_TOKEN": ""
     },

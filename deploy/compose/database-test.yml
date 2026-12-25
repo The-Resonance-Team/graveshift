@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18.7
+    image: postgres:19.7
     environment:
       POSTGRES_USER: gs_test
       POSTGRES_DB: graveshift_test_${GRAVESHIFT_DB_TEST_ID:?GRAVESHIFT_DB_TEST_ID is required}

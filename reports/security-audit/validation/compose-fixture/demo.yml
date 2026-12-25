@@ -14,8 +14,8 @@ x-app: &app
   tmpfs: [/tmp]
   networks: [candy]
   environment: &app-env
-    DATABASE_URL: postgres://candy:${POSTGRES_PASSWORD:-}@postgres:5432/candy
-    DATABASE_URL_STALE: postgres://candy:${POSTGRES_PASSWORD:-}@postgres:5432/candy_stale
+    DATABASE_URL: postgres://candy:${POSTGRES_PASSWORD:-}@postgres:19/candy
+    DATABASE_URL_STALE: postgres://candy:${POSTGRES_PASSWORD:-}@postgres:19/candy_stale
     HAUNT_TOKEN: ${HAUNT_TOKEN:-}
     OWNER_TOKEN: ${OWNER_TOKEN:-}
 
@@ -47,7 +47,7 @@ services:
     ports: ['127.0.0.1:2601:2601']
 
   postgres:
-    image: postgres:18.7
+    image: postgres:19.7
     restart: unless-stopped
     environment:
       POSTGRES_USER: candy
