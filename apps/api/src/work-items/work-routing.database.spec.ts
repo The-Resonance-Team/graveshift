@@ -106,7 +106,9 @@ describe.skipIf(!dbTestEnabled)('saved Work item question recovery through publi
         .auth(token, { type: 'bearer' })
         .expect(200);
       expect(terminal.body).toEqual({ routing: null });
-      expect(await fresh.fixAttempt.count()).toBe(1);
+      expect(
+        (await fresh.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(1);
     } finally {
       await app.close();
       await fresh.onModuleDestroy();

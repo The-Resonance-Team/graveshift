@@ -6,7 +6,7 @@ import {
   type AuditEntry,
   verifyEntries,
 } from '@graveshift/core';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import type { ChainDraft } from './audit.types';
 

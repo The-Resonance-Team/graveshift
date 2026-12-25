@@ -44,9 +44,9 @@ describe.skipIf(!dbTestEnabled)('Fix attempt execution ownership', () => {
         { expectedVersion: snapshot.version, command: { kind: 'fix_now', body: {} } },
       );
       if (claim.kind !== 'claimed') throw new Error('Expected claim');
-      await flow.db.fixAttempt.update({
-        where: { id: claim.attempt.id },
-        data: { state, leaseUntil: new Date('2020-01-01T00:00:00.000Z') },
+      await flow.db.orm.public.FixAttempt.where({ id: claim.attempt.id }).updateFirst({
+        state,
+        leaseUntil: new Date('2020-01-01T00:00:00.000Z'),
       });
       const restarted = flow.commands({ workerId: 'new-worker' });
       const result = await restarted.fixNow(caller, 'work-1', {});
@@ -79,6 +79,6 @@ describe.skipIf(!dbTestEnabled)('Fix attempt execution ownership', () => {
     await expect(flow.commands().fixNow(caller, 'work-1', {})).rejects.toMatchObject({
       code: 'LEASE_EXPIRED',
     });
-    expect(await flow.db.fixAttempt.findFirstOrThrow()).toMatchObject({ state: 'claimed' });
+    expect(await flow.db.orm.public.FixAttempt.firstOrThrow()).toMatchObject({ state: 'claimed' });
   });
 });

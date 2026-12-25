@@ -19,6 +19,11 @@ export type {
   VerifiedPatch,
   VerifyPatchInput,
 } from './verify';
+export type { VerificationSession } from './verification-session';
 export { planPublication, publishVerified, recoverPublication } from './verified-publication';
 export type { PublicationPlan, VerifiedPublicationInput } from './verified-publication';
 export type { CommandResult, SandboxRequest, SandboxRunner } from './sandbox';
+export { agentPatch } from './agent-patch';
+export type { AgentFile } from './agent-patch';
+export { chooseSandboxSize } from './sandbox-sizing';
+export type { SandboxRun, SandboxSize, SizingInput } from './sandbox-sizing';

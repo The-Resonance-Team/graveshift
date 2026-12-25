@@ -1,5 +1,6 @@
 import { chmod, rename, symlink, writeFile } from 'node:fs/promises';
 
+import { EMPTY_BLOB_SHA } from '@graveshift/patch';
 import { expect, test } from 'bun:test';
 
 import type { SandboxRunner } from './sandbox';
@@ -138,4 +139,41 @@ test('a passing check cannot change a file mode that publication would preserve'
       runner,
     }),
   ).rejects.toMatchObject({ code: 'CHECK_FAILED', message: 'check modified the proposed source' });
+});
+
+test('tree metadata rejects Unicode-equivalent descendants of an excluded symlink', async () => {
+  const { client, entries } = sourceClient({ 'src/app.ts': 'before\n', 'src/é': 'outside' });
+  const link = entries.find((entry) => entry.path === 'src/é');
+  if (!link) throw new Error('missing link entry');
+  link.mode = '120000';
+  const snapshot = await prepareSource(
+    { ...repo, forbiddenPaths: [...repo.forbiddenPaths, 'src/é'] },
+    client,
+    TEST_BASE_SHA,
+  );
+  let runs = 0;
+  const runner: SandboxRunner = async (request) => {
+    runs++;
+    return gitRunner(request);
+  };
+  await expect(
+    verifyPatch({
+      snapshot,
+      patch: {
+        baseSha: TEST_BASE_SHA,
+        files: [
+          {
+            path: 'src/e\u0301/escaped.ts',
+            content: 'escape',
+            linesChanged: 1,
+            baseBlobSha: EMPTY_BLOB_SHA,
+          },
+        ],
+      },
+      commands: [['git', 'diff', '--check']],
+      timeoutMs: 10_000,
+      runner,
+    }),
+  ).rejects.toMatchObject({ code: 'CHECK_FAILED' });
+  expect(runs).toBe(0);
 });

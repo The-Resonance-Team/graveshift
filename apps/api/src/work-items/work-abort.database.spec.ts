@@ -55,7 +55,7 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item publication abort and owner 
     });
     expect((await fixture.read()).activeAttempt).toBeUndefined();
     expect(
-      await fixture.db.fixAttempt.findFirst({ where: { id: result.attemptId! } }),
+      await fixture.db.orm.public.FixAttempt.where({ id: result.attemptId! }).first(),
     ).toMatchObject({ state: 'failed', publication: null });
     expect(
       await fixture.repo.replay({
@@ -68,7 +68,9 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item publication abort and owner 
       result,
     });
     await fixture.claim({ ...workCaller('retry'), workerId: 'worker-3' });
-    expect(await fixture.db.fixAttempt.count()).toBe(2);
+    expect(await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).toEqual(
+      { total: 2 },
+    );
   });
 
   test('an uncertain publication and a known PR cannot be aborted', async () => {
@@ -118,9 +120,8 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item publication abort and owner 
         },
       }),
     ).rejects.toMatchObject({ code: 'WORKER_CHANGED' });
-    await fixture.db.fixAttempt.update({
-      where: { id: snapshot.activeAttempt!.id },
-      data: { leaseUntil: subMinutes(new Date(), 1) },
+    await fixture.db.orm.public.FixAttempt.where({ id: snapshot.activeAttempt!.id }).updateFirst({
+      leaseUntil: subMinutes(new Date(), 1),
     });
     const current = await fixture.read();
     const recorded = await fixture.repo.recordPublication({

@@ -22,12 +22,13 @@ See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Glossar
 
 ## Local setup
 
-Requires the pinned Bun canary in `package.json` and Docker. Check the installed build against `.bun-revision`. Configure an untracked `.env` using `.env.example`. Set `DATABASE_URL`, two distinct strong internal tokens (`GRAVESHIFT_API_INTERNAL_TOKEN` and `GRAVESHIFT_DAEMON_INTERNAL_TOKEN`), and a separate `GRAVESHIFT_OAUTH_JWT_SECRET`. There is no host-wide project id: the authenticated OAuth client supplies the Project. [ADR 0023](docs/adr/0023-organization-is-the-tenant-root.md) sets the product model: one deployment serves many Organizations, and each Organization owns its Projects directly.
+Requires the pinned Bun version in `package.json` and Docker. Check the installed build against `.bun-revision`. Configure an untracked `.env` using `.env.example`. Set `DATABASE_URL`, two distinct strong internal tokens (`GRAVESHIFT_API_INTERNAL_TOKEN` and `GRAVESHIFT_DAEMON_INTERNAL_TOKEN`), and a separate `GRAVESHIFT_OAUTH_JWT_SECRET`. There is no host-wide project id: the authenticated OAuth client supplies the Project. [ADR 0023](docs/adr/0023-organization-is-the-tenant-root.md) sets the product model: one deployment serves many Organizations, and each Organization owns its Projects directly.
 
-With Node.js and npm installed, install the exact pinned Bun build and check its revision:
+Install the exact pinned Bun build with the official installer and check its revision:
 
 ```sh
-npm install --global "$(node -p "require('./package.json').packageManager")"
+bun_version=$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)
+curl -fsSL https://bun.sh/install | bash -s "bun-v$bun_version"
 bun --revision
 cat .bun-revision
 ```
@@ -35,7 +36,7 @@ cat .bun-revision
 ```sh
 bun install
 docker compose -f deploy/compose/graveshift.compose.yml up -d postgres nats
-bun x --bun prisma migrate deploy
+bun run --filter @graveshift/api db:migrate
 bun run --filter @graveshift/api start
 ```
 
@@ -51,7 +52,11 @@ The daemon defaults to loopback port 2602. Private calls use two distinct intern
 
 Source verification uses the macOS sandbox or bubblewrap on Linux. It blocks publication when isolation, configured commands or source verification are unavailable. A real deployment needs explicit provider prices, GitHub installation access and check commands. The example config intentionally disables model spending and automatic fixes.
 
-Each `policy.github.repos` entry must also list the Project IDs authorized to use that repository in `projectIds`. A new fix or publication recovery cannot select an entry without a Project grant. To migrate an existing installation, verify each Project's authority to use the repository, add its Project ID to the entry, and restart the services. A service must resolve to exactly one repository granted to its Project; missing or ambiguous mappings fail closed. The console does not yet manage these grants.
+A fix or publication recovery can select a repository only through an explicit static Project grant in `policy.github.repos[].projectIds` or a stored Project repository link. A policy entry without a Project grant is only repository configuration; it does not authorize access. To migrate an existing installation, verify each Project's authority to use the repository, add its Project ID to the entry, and restart the services. A service must resolve to exactly one repository granted to its Project; missing, inaccessible, or ambiguous mappings fail closed. The console does not yet manage these grants.
+
+The API can also record a Project repository link through GitHub App user authorization. Set `GRAVESHIFT_GITHUB_CLIENT_ID`, `GRAVESHIFT_GITHUB_CLIENT_SECRET` and `GRAVESHIFT_GITHUB_CALLBACK_URL` together, and register that exact HTTPS callback URL with the App. An authenticated Account starts the flow at `POST /api/github/connect` with the Project ID, installation ID, repository name and service. GitHub redirects to the console callback at `/api/github/callback`; it forwards to the API, verifies the Account's GitHub write access, stores the link, and returns to onboarding. Keep authorization codes, state and client secrets out of proxy logs. The daemon uses the stored link and its installation ID for new fixes and publication recovery. A static grant remains a fallback only when no stored link exists. A stored link with lost access blocks repository operations even if a static grant exists. The console now manages Organizations, Projects, repository links, and issue settings. Automatic GitHub issue creation is opt-in per Project service through `POST /api/github/issue-settings`; enabling it for a public repository requires `confirmPublic: true`. Only new verified Work items receive issues. Issue bodies contain redacted summaries without logs, evidence excerpts, or source content. Draft PR links are added as issue comments. Graveshift closes an issue only after it records the Haunting as resolved and reopens it when the Haunting opens again.
+
+GitHub webhooks use `POST /api/github/webhook` and require `GRAVESHIFT_GITHUB_WEBHOOK_SECRET`. The API verifies the SHA-256 signature over the raw body and stores delivery IDs to reject replays. Issue close/reopen and PR merge events update synchronization metadata only; they never resolve or reopen a Haunting. Repository removal, App suspension, and App deletion mark access lost while retaining history. Keep webhooks disabled until the endpoint is verified.
 
 New publication intents retain a digest of the verified file tree, even after a pull request reference is recorded. Recovery checks the current draft against that digest and, when a reference was recorded, requires it to match before claiming success. Older uncertain publications without the digest remain uncertain; they need human review.
 
@@ -106,7 +111,7 @@ Database tests create a unique Docker Postgres instance with no shared volumes, 
 
 The API in `apps/api` serves `graveshift-mcp` through the official `@nestjs/mcp` module (v0.0.4). It exposes nine tools (`list_services`, `list_incidents`, `get_incident`, `get_diagnosis`, `get_audit_log`, `verify_audit_chain`, `propose_fix`, `tail_logs`, `query_metric`), two prompts (`triage_incident`, `write_postmortem`), the Autopsy resource at `graveshift://incidents/{id}/postmortem`, and the Beta Events poll extension. Every reply passes through the redactor. `propose_fix` only asks the policy engine and never executes an action.
 
-The merged initial migration is immutable. Later migrations are additive and their files also stay unchanged. `bun run migrate:drift:check` compares SQL generated from `apps/api/prisma/schema.prisma` with all committed migration SQL. It also checks that the hand-written audit and deployment enforcement blocks sit on their intended tables. `bun run migrate:drift:local` runs Prisma's shadow-database diff and needs Docker Postgres. Database tests replay every migration in a fresh instance.
+The native Prisma 8 contract lives at `apps/api/src/prisma/contract.prisma` with emitted `contract.json` and `contract.d.ts` artifacts, and the migration graph lives at `apps/api/migrations`. `bun run migrate:drift:check` re-emits the contract and checks the artifacts and migration `db` ref without a database; `bun run db:verify` checks a live database's signature and schema. Database tests apply the migration graph to a fresh Postgres instance and reapply the unmanaged trigger enforcement.
 
 Tests use recorded model/GitHub responses and controlled broker/runtime adapters. No test needs production credentials. See the delivery ledger for exact verified results and retained limits.
 

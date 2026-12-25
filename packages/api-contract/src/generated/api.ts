@@ -35,6 +35,7 @@ export interface paths {
     post: operations["AccountController_onboarding"];
   };
   "/api/organizations": {
+    get: operations["OrganizationsController_list"];
     post: operations["OrganizationsController_create"];
   };
   "/api/organizations/{orgId}/projects": {
@@ -46,6 +47,18 @@ export interface paths {
   };
   "/api/organizations/{orgId}/oauth-clients": {
     post: operations["OrganizationsController_createOAuthClient"];
+  };
+  "/api/github/connect": {
+    post: operations["GithubConnectController_start"];
+  };
+  "/api/github/repositories": {
+    get: operations["GithubConnectController_repositories"];
+  };
+  "/api/github/issue-settings": {
+    post: operations["GithubConnectController_issueSettings"];
+  };
+  "/api/github/callback": {
+    get: operations["GithubConnectController_finish"];
   };
   "/api/organizations/{orgId}/projects/{projectId}/deployments": {
     get: operations["DeploysController_list"];
@@ -143,6 +156,19 @@ export interface components {
     CreateOAuthClientDto: {
       projectId: string;
       scopes: ("org:read" | "project:read" | "project:write" | "event:read" | "org:ci" | "incidents:read" | "diagnoses:read" | "audit:read" | "logs:read" | "metrics:read" | "fix:propose" | "events:publish")[];
+    };
+    GithubConnectDto: {
+      projectId: string;
+      installationId: string;
+      fullName: string;
+      service: string;
+    };
+    GithubIssueSettingsDto: {
+      projectId: string;
+      service: string;
+      autoIssues: boolean;
+      /** @default false */
+      confirmPublic: boolean;
     };
     CreateDeployDto: {
       /**
@@ -536,6 +562,22 @@ export interface operations {
       };
     };
   };
+  OrganizationsController_list: {
+    responses: {
+      /** @description The Organizations that contain the caller Account. */
+      200: {
+        content: {
+          "application/json": {
+              id: string;
+              name: string;
+              slug: string;
+              /** Format: date-time */
+              createdAt: string;
+            }[];
+        };
+      };
+    };
+  };
   OrganizationsController_create: {
     requestBody: {
       content: {
@@ -642,6 +684,89 @@ export interface operations {
             clientId: string;
             clientSecret: string;
             projectId: string;
+          };
+        };
+      };
+    };
+  };
+  GithubConnectController_start: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GithubConnectDto"];
+      };
+    };
+    responses: {
+      /** @description A one-use GitHub authorization URL bound to the Account and Project. */
+      200: {
+        content: {
+          "application/json": {
+            /** Format: uri */
+            authorizationUrl: string;
+          };
+        };
+      };
+    };
+  };
+  GithubConnectController_repositories: {
+    parameters: {
+      query: {
+        projectId: string;
+      };
+    };
+    responses: {
+      /** @description The repository links and issue settings for one Project. */
+      200: {
+        content: {
+          "application/json": {
+              service: string;
+              repository: {
+                id: string;
+                githubId: string;
+                installationId: string;
+                fullName: string;
+                private: boolean;
+                accessible: boolean;
+                autoIssues: boolean;
+                publicConfirmed: boolean;
+              };
+            }[];
+        };
+      };
+    };
+  };
+  GithubConnectController_issueSettings: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["GithubIssueSettingsDto"];
+      };
+    };
+    responses: {
+      /** @description Automatic issue creation settings for one Project service. */
+      200: {
+        content: {
+          "application/json": {
+            /** @enum {boolean} */
+            updated: true;
+          };
+        };
+      };
+    };
+  };
+  GithubConnectController_finish: {
+    parameters: {
+      query: {
+        code: string;
+        state: string;
+        iss?: "https://github.com/login/oauth";
+      };
+    };
+    responses: {
+      /** @description The GitHub repository was verified and linked to the Project. */
+      200: {
+        content: {
+          "application/json": {
+            /** @enum {boolean} */
+            connected: true;
           };
         };
       };

@@ -15,6 +15,19 @@ interface ContextRef {
   incidentId?: string;
 }
 
+export const GithubRepositorySchema = z
+  .object({
+    id: z.string().min(1),
+    githubId: z.string().regex(/^[1-9][0-9]*$/),
+    installationId: z.string().regex(/^[1-9][0-9]{0,14}$/),
+    fullName: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+    private: z.boolean(),
+    accessible: z.boolean(),
+    autoIssues: z.boolean(),
+    publicConfirmed: z.boolean(),
+  })
+  .strict();
+
 interface HauntingWrite {
   projectId: string;
   eventId: string;
@@ -44,6 +57,14 @@ export function createDaemonApi(transport: PrivateApi) {
     },
     policyContext: (ref: ContextRef) =>
       transport.post('/internal/context', ref, SharedPolicyContextSchema),
+    github: {
+      forService: (projectId: string, service: string) =>
+        transport.post(
+          '/internal/github/repository',
+          { projectId, service },
+          GithubRepositorySchema.nullable(),
+        ),
+    },
     appendAudit: (projectId: string, draft: AuditDraft) =>
       transport.post(
         '/internal/audit',

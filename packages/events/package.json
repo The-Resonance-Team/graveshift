@@ -43,7 +43,7 @@
     }
   },
   "scripts": {
-    "build": "bun build src/index.ts --target=node --packages=external --outfile=dist/index.js && bun build src/nats.ts --target=node --packages=external --outfile=dist/nats.js && bun build src/testing.ts --target=node --packages=external --outfile=dist/testing.js && bunx tsc --project tsconfig.build.json --emitDeclarationOnly && bun ../../scripts/finalize-contract.ts",
+    "build": "bun build src/index.ts src/nats.ts src/testing.ts --target=node --packages=external --outdir=dist --dts && rm -f dist/*.aot.ts && bun build src/index.ts --target=node --packages=external --outfile=dist/index.js && bun build src/nats.ts --target=node --packages=external --outfile=dist/nats.js && bun build src/testing.ts --target=node --packages=external --outfile=dist/testing.js && bun ../../scripts/finalize-contract.ts",
     "prepack": "bun run build",
     "typecheck": "bun check --no-script",
     "test": "bun test"

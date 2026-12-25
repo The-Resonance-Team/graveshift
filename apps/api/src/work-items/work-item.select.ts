@@ -1,66 +1,66 @@
-import type { Prisma } from '@prisma/client';
+import type { Models } from '../prisma/contract.d.js';
 
-export const WORK_ITEM_SELECT = {
-  id: true,
-  projectId: true,
-  title: true,
-  description: true,
-  successCriteria: true,
-  subtasks: true,
-  status: true,
-  priority: true,
-  assignee: true,
-  reporter: true,
-  startDate: true,
-  dueDate: true,
-  sprint: true,
-  parent: true,
-  labels: true,
-  team: true,
-  watchers: true,
-  severity: true,
-  service: true,
-  diagnosisRef: true,
-  diagnosis: true,
-  fixPriority: true,
-  draftPr: true,
-  activeAttemptId: true,
-  version: true,
-} satisfies Prisma.WorkItemSelect;
+export const WORK_ITEM_SELECT = [
+  'id',
+  'projectId',
+  'title',
+  'description',
+  'successCriteria',
+  'subtasks',
+  'status',
+  'priority',
+  'assignee',
+  'reporter',
+  'startDate',
+  'dueDate',
+  'sprint',
+  'parent',
+  'labels',
+  'team',
+  'watchers',
+  'severity',
+  'service',
+  'diagnosisRef',
+  'diagnosis',
+  'fixPriority',
+  'draftPr',
+  'activeAttemptId',
+  'version',
+] as const satisfies readonly (keyof Models.public_WorkItem)[];
 
-export const FIX_ATTEMPT_SELECT = {
-  id: true,
-  projectId: true,
-  commandId: true,
-  workerId: true,
-  leaseUntil: true,
-  workItemId: true,
-  agent: true,
-  trigger: true,
-  state: true,
-  routingProgress: true,
-  params: true,
-  questionId: true,
-  result: true,
-  publication: true,
-  baseSha: true,
-  version: true,
-  createdAt: true,
-  updatedAt: true,
-} satisfies Prisma.FixAttemptSelect;
+export const FIX_ATTEMPT_SELECT = [
+  'id',
+  'projectId',
+  'commandId',
+  'workerId',
+  'leaseUntil',
+  'workItemId',
+  'agent',
+  'trigger',
+  'state',
+  'routingProgress',
+  'params',
+  'questionId',
+  'result',
+  'publication',
+  'baseSha',
+  'version',
+  'createdAt',
+  'updatedAt',
+] as const satisfies readonly (keyof Models.public_FixAttempt)[];
 
-export const WORK_COMMAND_SELECT = {
-  projectId: true,
-  commandId: true,
-  workItemId: true,
-  actor: true,
-  kind: true,
-  requestHash: true,
-  attemptId: true,
-  workVersion: true,
-  result: true,
-} satisfies Prisma.WorkCommandSelect;
+export const WORK_COMMAND_SELECT = [
+  'projectId',
+  'commandId',
+  'workItemId',
+  'actor',
+  'kind',
+  'requestHash',
+  'attemptId',
+  'workVersion',
+  'result',
+] as const satisfies readonly (keyof Models.public_WorkCommand)[];
 
-export type WorkRow = Prisma.WorkItemGetPayload<{ select: typeof WORK_ITEM_SELECT }>;
-export type AttemptRow = Prisma.FixAttemptGetPayload<{ select: typeof FIX_ATTEMPT_SELECT }>;
-export type CommandRow = Prisma.WorkCommandGetPayload<{ select: typeof WORK_COMMAND_SELECT }>;
+export type WorkRow = Pick<Models.public_WorkItem, (typeof WORK_ITEM_SELECT)[number]>;
+export type AttemptRow = Pick<Models.public_FixAttempt, (typeof FIX_ATTEMPT_SELECT)[number]>;
+export type CommandRow = Pick<Models.public_WorkCommand, (typeof WORK_COMMAND_SELECT)[number]>;

@@ -62,6 +62,38 @@ describe.skipIf(!dbTestEnabled)('account and organization identity (e2e)', () =>
     expect(profile.body.organizations).toHaveLength(2);
   });
 
+  test('an Account lists only its Organizations and a new Account has no list access', async () => {
+    const context = await buildIdentityApp();
+    const token = await registerAndLogin(context, 'list@identity.test');
+    const first = await http(context)
+      .post('/api/onboarding/org')
+      .set(bearer(token))
+      .send({ name: 'Listed One', slug: 'listed-one' })
+      .expect(200);
+    const second = await http(context)
+      .post('/api/organizations')
+      .set(bearer(token))
+      .send({ name: 'Listed Two', slug: 'listed-two' })
+      .expect(201);
+    const foreignToken = await registerAndLogin(context, 'foreign-list@identity.test');
+    await http(context)
+      .post('/api/onboarding/org')
+      .set(bearer(foreignToken))
+      .send({ name: 'Hidden', slug: 'hidden' })
+      .expect(200);
+
+    const listed = await http(context).get('/api/organizations').set(bearer(token)).expect(200);
+    expect(listed.body.map((organization: { id: string }) => organization.id).sort()).toEqual(
+      [first.body.organizations[0].orgId, second.body.id].sort(),
+    );
+    expect(listed.body.map((organization: { slug: string }) => organization.slug).sort()).toEqual([
+      'listed-one',
+      'listed-two',
+    ]);
+    const newToken = await registerAndLogin(context, 'empty-list@identity.test');
+    await http(context).get('/api/organizations').set(bearer(newToken)).expect(403);
+  });
+
   test('credentials are scoped to each Organization Project and a foreign Project is 403', async () => {
     const context = await buildIdentityApp();
     const token = await registerAndLogin(context, 'owner@identity.test');

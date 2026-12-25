@@ -73,8 +73,12 @@ describe('concrete daemon fix executor', () => {
     const recording = recorded();
     const model = configured();
     const audits: Array<{ type: string; payload: Record<string, unknown> }> = [];
+    const selected: Array<[string, number | undefined]> = [];
     const executor = createFixExecutor({
-      client: recording.client,
+      clientForRepo: (repo, installationId) => {
+        selected.push([repo, installationId]);
+        return recording.client;
+      },
       gateway: model.gateway,
       verification: { 'team/grave': { commands: [['git', 'diff', '--check']], timeoutMs: 10_000 } },
       dashboardUrl: '',
@@ -83,8 +87,9 @@ describe('concrete daemon fix executor', () => {
       },
       runner: gitChecks,
     });
-    const request = input();
+    const request = { ...input(), context: { ...context(), installationId: 98765 } };
     const prepared = await withFixAuditScope(() => executor(request));
+    expect(selected).toEqual([['team/grave', 98765]]);
     expect(recording.writes).toEqual([]);
     expect(recording.calls).not.toContain('base');
     expect(audits).toContainEqual({
@@ -114,7 +119,7 @@ describe('concrete daemon fix executor', () => {
     const model = configured(true);
     let checks = 0;
     const executor = createFixExecutor({
-      client: recording.client,
+      clientForRepo: () => recording.client,
       gateway: model.gateway,
       verification: { 'team/grave': { commands: [['git', 'diff', '--check']], timeoutMs: 1000 } },
       dashboardUrl: '',
@@ -137,7 +142,7 @@ describe('concrete daemon fix executor', () => {
     const recording = recorded();
     const model = configured();
     const executor = createFixExecutor({
-      client: recording.client,
+      clientForRepo: () => recording.client,
       gateway: model.gateway,
       verification: { 'team/grave': { commands: [['git', 'diff', '--check']], timeoutMs: 1000 } },
       dashboardUrl: '',
@@ -160,7 +165,7 @@ describe('concrete daemon fix executor', () => {
     await expect(
       withFixAuditScope(() =>
         createFixExecutor({
-          client: recording.client,
+          clientForRepo: () => recording.client,
           gateway: model.gateway,
           verification: {},
           dashboardUrl: '',
@@ -176,7 +181,7 @@ describe('concrete daemon fix executor', () => {
     const recording = recorded();
     const model = configured();
     const executor = createFixExecutor({
-      client: recording.client,
+      clientForRepo: () => recording.client,
       gateway: model.gateway,
       verification: { 'team/grave': { commands: [['git', 'diff', '--check']], timeoutMs: 1000 } },
       dashboardUrl: '',
@@ -200,7 +205,7 @@ describe('concrete daemon fix executor', () => {
       },
     };
     const executor = createFixExecutor({
-      client,
+      clientForRepo: () => client,
       gateway: model.gateway,
       verification: { 'team/grave': { commands: [['git', 'diff', '--check']], timeoutMs: 10_000 } },
       dashboardUrl: '',
@@ -225,7 +230,7 @@ describe('concrete daemon fix executor', () => {
       },
     };
     const executor = createFixExecutor({
-      client,
+      clientForRepo: () => client,
       gateway: model.gateway,
       verification: { 'team/grave': { commands: [['git', 'diff', '--check']], timeoutMs: 10_000 } },
       dashboardUrl: '',

@@ -30,6 +30,28 @@ describe('bounded repository source', () => {
     expect(calls.filter((call) => call.method === 'readBlob')).toHaveLength(1);
   });
 
+  test('does not read a Unicode-equivalent spelling of a forbidden path', async () => {
+    const { client, calls } = sourceClient({
+      'src/app.ts': 'allowed\n',
+      'src/e\u0301/private.ts': 'private\n',
+    });
+    const policy = { ...repo, forbiddenPaths: [...repo.forbiddenPaths, 'src/é/**'] };
+    const source = await prepareSource(policy, client, TEST_BASE_SHA);
+    expect(source.files.map((file) => file.path)).toEqual(['src/app.ts']);
+    expect(calls.filter((call) => call.method === 'readBlob')).toHaveLength(1);
+  });
+
+  test('rejects equivalent Unicode source paths before reading blobs', async () => {
+    const { client, calls } = sourceClient({
+      'src/é.ts': 'one\n',
+      'src/e\u0301.ts': 'two\n',
+    });
+    await expect(prepareSource(repo, client, TEST_BASE_SHA)).rejects.toMatchObject({
+      code: 'SOURCE_UNAVAILABLE',
+    });
+    expect(calls.filter((call) => call.method === 'readBlob')).toHaveLength(0);
+  });
+
   test('rejects excessive file counts before reading blobs', async () => {
     const { client, calls } = sourceClient({ 'src/one.ts': 'one', 'src/two.ts': 'two' });
     await expect(

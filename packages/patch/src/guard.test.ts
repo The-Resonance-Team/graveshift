@@ -138,6 +138,20 @@ describe('guardPatch', () => {
     ).toContain('src/a.ts: duplicate path');
   });
 
+  test('rejects duplicate paths with equivalent Unicode spellings', () => {
+    expect(
+      reasonsOf({ baseSha: TEST_BASE_SHA, files: [file('src/é.ts'), file('src/e\u0301.ts')] }),
+    ).toContain('src/e\u0301.ts: duplicate path');
+  });
+
+  test('rejects Unicode-equivalent file and descendant paths', () => {
+    const reasons = reasonsOf({
+      baseSha: TEST_BASE_SHA,
+      files: [file('src/é'), file('src/e\u0301/child.ts')],
+    });
+    expect(reasons).toContain('src/e\u0301/child.ts: path collides with another path');
+  });
+
   const forbidden = ['src/.env', 'src/.ENV', 'src/key.PEM', 'deploy/k8s/rbac.yaml', 'policy.yaml'];
   for (const [index, path] of forbidden.entries()) {
     test(`rejects forbidden path ${index}`, () => {
@@ -146,6 +160,12 @@ describe('guardPatch', () => {
       );
     });
   }
+
+  test('rejects a Unicode-equivalent spelling of a forbidden path', () => {
+    const policy = { ...rules, forbiddenPaths: ['src/é/**'] };
+    const patch = { baseSha: TEST_BASE_SHA, files: [file('src/e\u0301/private.ts')] };
+    expect(() => guardPatch(patch, policy)).toThrow('forbidden path');
+  });
 
   test('rejects a path outside allowedPaths case-sensitively', () => {
     expect(reasonsOf({ baseSha: TEST_BASE_SHA, files: [file('docs/a.md')] })).toContain(

@@ -61,10 +61,16 @@ describe.skipIf(!dbTestEnabled)('private Work command Request boundary', () => {
     const second = { ...caller, projectId: 'project-2', commandId: 'command-second-project' };
     const response = await handle(request('fix-now', { caller: second, id: 'work-2', input: {} }));
     expect(response.status).toBe(200);
-    expect(await flow.db.auditEntry.count({ where: { projectId: 'project-2' } })).toBeGreaterThan(
-      0,
-    );
-    expect(await flow.db.fixAttempt.findFirstOrThrow()).toMatchObject({ projectId: 'project-2' });
+    expect(
+      (
+        await flow.db.orm.public.AuditEntry.where({ projectId: 'project-2' }).aggregate((a) => ({
+          total: a.count(),
+        }))
+      ).total,
+    ).toBeGreaterThan(0);
+    expect(await flow.db.orm.public.FixAttempt.firstOrThrow()).toMatchObject({
+      projectId: 'project-2',
+    });
   });
 
   test('validates canonical commands, methods, content type, and unknown routes', async () => {
@@ -159,6 +165,6 @@ describe.skipIf(!dbTestEnabled)('private Work command Request boundary', () => {
     release.resolve();
     await closing;
     expect(drained).toBe(true);
-    expect((await flow.db.workItem.findFirstOrThrow()).draftPr).toMatchObject({ number: 8 });
+    expect((await flow.db.orm.public.WorkItem.firstOrThrow()).draftPr).toMatchObject({ number: 8 });
   });
 });

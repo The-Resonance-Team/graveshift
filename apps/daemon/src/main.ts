@@ -12,6 +12,7 @@ import { drainCommands } from './command-lifetime';
 import { parsePort, readDaemonConfig } from './config';
 import { bunEdge, startListener } from './edge';
 import { contextClient } from './fix-context';
+import { repositoryClient } from './repository-access';
 import { executorFromEnv } from './fix-execution';
 import { createObservations } from './observations';
 import { createReadHandler } from './read-handler';
@@ -53,6 +54,7 @@ export const program = Effect.scoped(
     // The audit writer holds no Project of its own: every entry is appended to the chain of the
     // scope bound for the authenticated command or Collector event that asked for it.
     const audit = createAudit(api);
+    const repositories = repositoryClient(api, boot.policy);
     const gateway = yield* startup(
       () => configuredGateway(boot, audit, env),
       'Agent bindings or gateway pricing are invalid',
@@ -99,6 +101,7 @@ export const program = Effect.scoped(
             policy: boot.policy,
             runtime: api.work,
             context: contextClient(api, boot.policy, boot.mode),
+            repositories,
             model: routingModel(gateway),
             audit,
             execute: executor.execute,

@@ -16,16 +16,16 @@ import {
 afterEach(closeIdentityApps);
 
 const migratedOrg = async (db: PrismaService): Promise<void> => {
-  await db.organization.create({
-    data: { id: MIGRATED_ORG_ID, name: 'Migrated', slug: 'migrated' },
+  await db.orm.public.Organization.create({
+    id: MIGRATED_ORG_ID,
+    name: 'Migrated',
+    slug: 'migrated',
   });
-  await db.project.create({
-    data: {
-      projectId: '1000',
-      orgId: MIGRATED_ORG_ID,
-      name: 'Migrated Project',
-      slug: 'migrated-1000',
-    },
+  await db.orm.public.Project.create({
+    projectId: '1000',
+    orgId: MIGRATED_ORG_ID,
+    name: 'Migrated Project',
+    slug: 'migrated-1000',
   });
 };
 
@@ -130,7 +130,7 @@ describe.skipIf(!dbTestEnabled)('identity security boundaries (e2e)', () => {
     // A stale Organization slug makes the second write of bootstrapRoot fail.
     // The one transaction must roll back the Account insert that came first.
     const staleOrg = async (db: PrismaService): Promise<void> => {
-      await db.organization.create({ data: { name: 'Stale', slug: 'root-org' } });
+      await db.orm.public.Organization.create({ name: 'Stale', slug: 'root-org' });
     };
     const context = await buildIdentityApp(true, staleOrg);
     await expect(context.app.get(IdentityService).bootstrap()).rejects.toHaveProperty(
@@ -138,23 +138,23 @@ describe.skipIf(!dbTestEnabled)('identity security boundaries (e2e)', () => {
       409,
     );
     expect(await context.identity.countAccounts()).toBe(0);
-    expect(await context.db.membership.count()).toBe(0);
+    expect(await context.db.orm.public.Membership.aggregate((a) => ({ total: a.count() }))).toEqual(
+      { total: 0 },
+    );
   });
 
   test('a competing bootstrap winner is a no-op but a stale root slug is not', async () => {
     const winner = await buildIdentityApp(true);
-    await winner.db.account.create({
-      data: {
-        email: 'winner@identity.test',
-        passwordHash: 'test-only-hash',
-        mustChangePassword: true,
-      },
+    await winner.db.orm.public.Account.create({
+      email: 'winner@identity.test',
+      passwordHash: 'test-only-hash',
+      mustChangePassword: true,
     });
     await expect(winner.app.get(IdentityService).bootstrap()).resolves.toBeUndefined();
     expect(await winner.identity.countAccounts()).toBe(1);
 
     const staleOrg = async (db: PrismaService): Promise<void> => {
-      await db.organization.create({ data: { name: 'Stale', slug: 'root-org' } });
+      await db.orm.public.Organization.create({ name: 'Stale', slug: 'root-org' });
     };
     const stale = await buildIdentityApp(true, staleOrg);
     await expect(stale.app.get(IdentityService).bootstrap()).rejects.toHaveProperty('status', 409);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { DiagnosisSchema } from '@graveshift/core';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import leech from '../fixtures/memory-leech.json';
 import nullCandy from '../fixtures/null-candy.json';

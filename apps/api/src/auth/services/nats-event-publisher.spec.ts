@@ -83,7 +83,7 @@ describe('NatsEventPublisher', () => {
       throw new Error('connection refused');
     };
     const publisher = new NatsEventPublisher(config('nats://127.0.0.1:4222'), connect);
-    expect(publisher.publish(envelope)).rejects.toThrow();
-    expect(publisher.onModuleDestroy()).resolves.toBeUndefined();
+    await expect(publisher.publish(envelope)).rejects.toThrow();
+    await expect(publisher.onModuleDestroy()).resolves.toBeUndefined();
   });
 });

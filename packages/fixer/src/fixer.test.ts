@@ -98,7 +98,8 @@ describe('verified draft publication', () => {
       files: ['src/app.ts'],
     });
     expect(body).not.toContain('ghp_abcdefghijklmnopqrstuvwxyz0123456789');
-    expect(body).toContain('[REDACTED:github_token]');
+    expect(body).not.toContain('log:2');
+    expect(body).not.toContain('TypeError: null is not an object');
     expect(body).toContain('https://g.example/incidents/inc-7f3a9c21-aaaa');
     expect(body).toContain('never merged automatically');
   });

@@ -180,14 +180,14 @@ describe.skipIf(!dbTestEnabled)('daemon private reads over the real platform', (
     const fixture = await make();
     const detection = fixture.view.detections[0];
     if (detection === undefined) throw new Error('Expected recorded detection');
-    await fixture.flow.db.haunting.update({
-      where: { projectId_id: { projectId: caller.projectId, id: fixture.view.incident.id } },
-      data: {
-        detections: [
-          ...fixture.view.detections,
-          { ...detection, id: 'signal-2', eventId: 'event-two' },
-        ],
-      },
+    await fixture.flow.db.orm.public.Haunting.where({
+      projectId: caller.projectId,
+      id: fixture.view.incident.id,
+    }).updateFirst({
+      detections: [
+        ...fixture.view.detections,
+        { ...detection, id: 'signal-2', eventId: 'event-two' },
+      ] as never,
     });
     const response = await fixture.request('context', { incidentId: fixture.view.incident.id });
     expect(response.status).toBe(200);

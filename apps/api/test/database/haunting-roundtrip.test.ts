@@ -1,17 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { ConfigService } from '@nestjs/config';
 import type { RecordedHaunting } from '@graveshift/core/recorded';
 
 import { AuditRepo } from '../../src/audit/audit.repo';
 import { HauntingRepo } from '../../src/hauntings/haunting.repo';
 import { PrismaService } from '../../src/infra/prisma.service';
-import {
-  dbTestEnabled,
-  FIXTURE_AT,
-  openTestDatabase,
-  resetDatabase,
-  testDatabaseUrl,
-} from './fixtures';
+import { dbTestEnabled, FIXTURE_AT, openTestDatabase, resetDatabase } from './fixtures';
 
 const ID = 'c3b478e1-4fa8-4988-b3e6-572bd46d8c21';
 const timestamp = new Date(FIXTURE_AT).toISOString();
@@ -70,7 +63,7 @@ describe.skipIf(!dbTestEnabled)('Recorded Haunting round trips in Postgres', () 
     expect(saved.incident.id).toBe(ID);
     expect(JSON.stringify(saved)).not.toContain('alice@example.com');
     expect(JSON.stringify(saved)).not.toContain('privatevalue123456');
-    const restarted = new PrismaService(new ConfigService({ DATABASE_URL: testDatabaseUrl() }));
+    const restarted = new PrismaService();
     try {
       const reopened = new HauntingRepo(restarted, new AuditRepo(restarted));
       expect(await reopened.get('project-haunting', ID)).toEqual(saved);
@@ -99,8 +92,8 @@ describe.skipIf(!dbTestEnabled)('Recorded Haunting round trips in Postgres', () 
   test('resolves an active Grave outside the latest-50 presentation page', async () => {
     const baseline = view();
     const later = '2026-11-22T00:00:00.000Z';
-    await db.haunting.createMany({
-      data: Array.from({ length: 51 }, (_, index) => ({
+    await db.orm.public.Haunting.createAll(
+      Array.from({ length: 51 }, (_, index) => ({
         projectId: 'project-haunting',
         id: `newer-${index}`,
         service: `worker-${index}`,
@@ -119,8 +112,8 @@ describe.skipIf(!dbTestEnabled)('Recorded Haunting round trips in Postgres', () 
         timeline: [],
         openedAt: new Date(later),
         updatedAt: new Date(later),
-      })),
-    });
+      })) as never,
+    );
     expect((await repo.list('project-haunting')).some((entry) => entry.incident.id === ID)).toBe(
       false,
     );

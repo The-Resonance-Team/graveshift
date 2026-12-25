@@ -1,14 +1,11 @@
 import { WORK_LEASE_MS, WorkError, type FixAttempt, type WorkCaller } from '@graveshift/work';
-import type { Prisma } from '@prisma/client';
 import { addMilliseconds } from 'date-fns';
 
-export async function databaseNow(tx: Prisma.TransactionClient): Promise<Date> {
-  const [clock] = await tx.$queryRaw<{ at: Date }[]>`SELECT clock_timestamp() AS at`;
-  if (clock === undefined) throw new Error('The database clock is unavailable');
-  return clock.at;
-}
+import { databaseNow } from '../prisma/raw';
+import type { PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
+import type { Contract } from '../prisma/contract.d.js';
 
-export async function newLease(tx: Prisma.TransactionClient, caller: WorkCaller) {
+export async function newLease(tx: PostgresTransactionContext<Contract>, caller: WorkCaller) {
   return {
     workerId: caller.workerId ?? null,
     leaseUntil: addMilliseconds(await databaseNow(tx), WORK_LEASE_MS),
@@ -22,7 +19,7 @@ export function assertWorker(attempt: FixAttempt, caller: WorkCaller): void {
 }
 
 export async function requireLiveLease(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   attempt: FixAttempt,
   caller: WorkCaller,
 ): Promise<Date> {
@@ -36,7 +33,7 @@ export async function requireLiveLease(
 
 /** Recording a confirmed remote effect can transfer an expired publication to its recovery worker. */
 export async function publicationOwner(
-  tx: Prisma.TransactionClient,
+  tx: PostgresTransactionContext<Contract>,
   attempt: FixAttempt,
   caller: WorkCaller,
 ) {

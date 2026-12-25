@@ -1,18 +1,19 @@
-import type { Prisma } from '@prisma/client';
+import type { Models } from '../prisma/contract.d.js';
 
-export const HAUNTING_SELECT = {
-  projectId: true,
-  id: true,
-  service: true,
-  state: true,
-  incident: true,
-  diagnosis: true,
-  detections: true,
-  pr: true,
-  timeline: true,
-  deploymentId: true,
-  deploymentEnvironment: true,
-  openedAt: true,
-  updatedAt: true,
-} satisfies Prisma.HauntingSelect;
-export type HauntingRow = Prisma.HauntingGetPayload<{ select: typeof HAUNTING_SELECT }>;
+export const HAUNTING_SELECT = [
+  'projectId',
+  'id',
+  'service',
+  'state',
+  'incident',
+  'diagnosis',
+  'detections',
+  'pr',
+  'timeline',
+  'deploymentId',
+  'deploymentEnvironment',
+  'openedAt',
+  'updatedAt',
+] as const satisfies readonly (keyof Models.public_Haunting)[];
+
+export type HauntingRow = Pick<Models.public_Haunting, (typeof HAUNTING_SELECT)[number]>;

@@ -20,11 +20,14 @@ async function blockWrite(flow: Flow) {
 }
 
 async function unblockWrite(flow: Flow) {
-  await flow.db.$transaction(async (tx) => {
-    await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-    await tx.auditEntry.delete({
-      where: { projectId_eventKey: { projectId: caller.projectId, eventKey: writeKey } },
-    });
+  await flow.db.transaction(async (tx) => {
+    await tx.execute(
+      tx.raw.sql`SET LOCAL session_replication_role = replica`.affectedCount().build(),
+    );
+    await tx.orm.public.AuditEntry.where({
+      projectId: caller.projectId,
+      eventKey: writeKey,
+    }).deleteFirst();
   });
 }
 
@@ -44,18 +47,22 @@ describe.skipIf(!dbTestEnabled)('queued observation orchestration over Postgres'
     const flow = await make();
     const process = await observe(flow);
     await process(envelope);
-    expect(await flow.db.haunting.findFirstOrThrow()).toMatchObject({
+    expect(await flow.db.orm.public.Haunting.firstOrThrow()).toMatchObject({
       service: 'checkout',
       state: 'diagnosed',
     });
-    expect(await flow.db.workItem.count()).toBe(1);
+    expect(await flow.db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
     const calls = flow.platform.models.length;
     expect(calls).toBeGreaterThan(0);
     await process(envelope);
     const restarted = await observe(flow);
     await restarted(envelope);
     expect(flow.platform.models).toHaveLength(calls);
-    expect(await flow.db.workItem.count()).toBe(1);
+    expect(await flow.db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 
   test('a failed durable write retains the accepted outcome for redelivery', async () => {
@@ -68,7 +75,9 @@ describe.skipIf(!dbTestEnabled)('queued observation orchestration over Postgres'
     await (
       await observe(flow)
     )(envelope);
-    expect(await flow.db.workItem.count()).toBe(1);
+    expect(await flow.db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 
   test('a lost Diagnosis response is reconciled before another model call', async () => {
@@ -90,22 +99,26 @@ describe.skipIf(!dbTestEnabled)('queued observation orchestration over Postgres'
     await (
       await observe(flow)
     )(envelope);
-    expect(await flow.db.workItem.count()).toBe(1);
+    expect(await flow.db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 
   test('scope comes from each Event, while crew output cannot re-enter detection', async () => {
     const flow = await make([caller.projectId, 'project-2']);
     const process = await observe(flow);
     await process({ ...envelope, projectId: 'project-2' });
-    const scopes = await flow.db.auditEntry.findMany({ select: { projectId: true } });
-    expect([...new Set(scopes.map((row) => row.projectId))]).toEqual(['project-2']);
+    const scopes = await flow.db.orm.public.AuditEntry.select('projectId').all();
+    expect([...new Set(scopes.map((row) => String(row.projectId)))]).toEqual(['project-2']);
     await process({
       ...envelope,
       projectId: 'project-2',
       id: 'crew-output',
       type: 'diagnosis.ready',
     });
-    expect(await flow.db.workItem.count()).toBe(1);
+    expect(await flow.db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 1,
+    });
   });
 
   test('onWork receives the Project carried by the Event', async () => {
@@ -122,31 +135,38 @@ describe.skipIf(!dbTestEnabled)('queued observation orchestration over Postgres'
     const flow = await make();
     const process = await observe(flow);
     await process(envelope);
-    const original = await flow.db.haunting.findFirstOrThrow();
-    await flow.db.haunting.update({
-      where: { projectId_id: { projectId: caller.projectId, id: original.id } },
-      data: { state: 'resolved' },
-    });
+    const original = await flow.db.orm.public.Haunting.firstOrThrow();
+    await flow.db.orm.public.Haunting.where({
+      projectId: caller.projectId,
+      id: original.id,
+    }).updateFirst({ state: 'resolved' });
     await process({ ...envelope, id: 'new-haunting', observedAt: LATE });
-    expect(await flow.db.haunting.count()).toBe(2);
-    expect(await flow.db.workItem.count()).toBe(2);
+    expect(await flow.db.orm.public.Haunting.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 2,
+    });
+    expect(await flow.db.orm.public.WorkItem.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 2,
+    });
   });
 
   test("a co-tenant event cannot reuse another Project's group", async () => {
     const flow = await make([caller.projectId, 'project-2']);
     const process = await observe(flow);
     await process(envelope);
-    const original = await flow.db.haunting.findFirstOrThrow();
+    const original = await flow.db.orm.public.Haunting.firstOrThrow();
     await process({ ...envelope, id: 'other-project-event', projectId: 'project-2' });
-    await flow.db.haunting.update({
-      where: { projectId_id: { projectId: caller.projectId, id: original.id } },
-      data: { state: 'resolved' },
-    });
+    await flow.db.orm.public.Haunting.where({
+      projectId: caller.projectId,
+      id: original.id,
+    }).updateFirst({ state: 'resolved' });
     await process({ ...envelope, id: 'fresh-observation', observedAt: LATE });
-    const closed = await flow.db.haunting.findUniqueOrThrow({
-      where: { projectId_id: { projectId: caller.projectId, id: original.id } },
-    });
+    const closed = await flow.db.orm.public.Haunting.where({
+      projectId: caller.projectId,
+      id: original.id,
+    }).firstOrThrow();
     expect(closed).toMatchObject({ state: 'resolved' });
-    expect(await flow.db.haunting.count()).toBe(3);
+    expect(await flow.db.orm.public.Haunting.aggregate((a) => ({ total: a.count() }))).toEqual({
+      total: 3,
+    });
   });
 });

@@ -63,7 +63,9 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item routing progress', () => {
           },
         }),
       ).rejects.toMatchObject({ status: 409 });
-      expect(await fresh.fixAttempt.count()).toBe(1);
+      expect(
+        (await fresh.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+      ).toBe(1);
       expect(
         (await restarted.read({ projectId: 'project-1', id: 'work-1' })).activeAttempt?.questionId,
       ).toBe(attempt.questionId);
@@ -110,7 +112,9 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item routing progress', () => {
       kind: 'fix',
       result: { failure: 'needs_human' },
     });
-    expect(await fixture.db.fixAttempt.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('a repeated answer command cannot claim another attempt while the first answer runs', async () => {
@@ -130,7 +134,9 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item routing progress', () => {
     await expect(
       fixture.repo.applyAnswer({ caller: workCaller('answer-2'), id: 'work-1', input: input }),
     ).rejects.toMatchObject({ status: 409 });
-    expect(await fixture.db.fixAttempt.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('saved progress and audit entries contain no raw request secret or note', async () => {
@@ -155,7 +161,7 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item routing progress', () => {
         },
       },
     });
-    const stored = JSON.stringify(await fixture.db.fixAttempt.findMany());
+    const stored = JSON.stringify(await fixture.db.orm.public.FixAttempt.all());
     const audit = JSON.stringify(await fixture.audit.list('project-1'));
     expect(stored).not.toContain(secret);
     expect(audit).not.toContain(secret);
@@ -238,7 +244,9 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item routing progress', () => {
       append.mockRestore();
     }
     expect(await fixture.read()).toEqual(snapshot);
-    expect(await fixture.db.workCommand.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.WorkCommand.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 
   test('a removed Agent hands its saved question to a person without selecting another Agent', async () => {
@@ -276,6 +284,8 @@ describe.skipIf(!dbTestEnabled)('Postgres Work item routing progress', () => {
         },
       },
     });
-    expect(await fixture.db.fixAttempt.count()).toBe(1);
+    expect(
+      (await fixture.db.orm.public.FixAttempt.aggregate((a) => ({ total: a.count() }))).total,
+    ).toBe(1);
   });
 });

@@ -1,12 +1,8 @@
 import { createHash } from 'node:crypto';
 
-import { unsafePath } from '@graveshift/patch/guard';
-import {
-  EMPTY_BLOB_SHA,
-  type Patch,
-  RepoRulesSchema,
-  type RepoRules,
-} from '@graveshift/patch/schemas';
+import { pathKey, unsafePath } from '@graveshift/patch/guard';
+import { EMPTY_BLOB_SHA, RepoRulesSchema } from '@graveshift/patch/schemas';
+import type { Patch, RepoRules } from '@graveshift/patch/schemas';
 
 import type { GitHubClient, SourceEntry } from './client';
 import { FixerFault } from './faults';
@@ -47,9 +43,7 @@ export function safeSourcePath(path: string): boolean {
 function selected(path: string, rules: RepoRules): boolean {
   return (
     rules.allowedPaths.some((pattern) => new Bun.Glob(pattern).match(path)) &&
-    !rules.forbiddenPaths.some((pattern) =>
-      new Bun.Glob(pattern.toLowerCase()).match(path.toLowerCase()),
-    )
+    !rules.forbiddenPaths.some((pattern) => new Bun.Glob(pathKey(pattern)).match(pathKey(path)))
   );
 }
 
@@ -57,14 +51,14 @@ export function sourceEntries(entries: readonly SourceEntry[], rules: RepoRules)
   const files = entries.filter((entry) => selected(entry.path, rules));
   const seen = new Set<string>();
   for (const file of files) {
-    const path = file.path.toLowerCase();
+    const path = pathKey(file.path);
     if (!safeSourcePath(file.path) || !['100644', '100755'].includes(file.mode) || seen.has(path)) {
       throw new FixerFault('SOURCE_UNAVAILABLE', 'source paths are unsafe or ambiguous');
     }
     seen.add(path);
   }
   for (const file of files) {
-    const parts = file.path.toLowerCase().split('/');
+    const parts = pathKey(file.path).split('/');
     parts.pop();
     while (parts.length > 0) {
       if (seen.has(parts.join('/'))) {
@@ -141,11 +135,11 @@ export function assertPatchBase(snapshot: SourceSnapshot, patch: Patch): void {
 export function validatePatchTargets(snapshot: SourceSnapshot, patch: Patch): void {
   for (const file of patch.files) {
     if (!safeSourcePath(file.path)) throw new FixerFault('CHECK_FAILED', 'unsafe patch target');
-    const after = file.path.toLowerCase();
+    const after = pathKey(file.path);
     const candidates = [...snapshot.entries, ...patch.files.filter((other) => other !== file)];
     if (
       candidates.some((entry) => {
-        const before = entry.path.toLowerCase();
+        const before = pathKey(entry.path);
         return (
           (before === after && entry.path !== file.path) ||
           before.startsWith(`${after}/`) ||

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 import { createDockerRestarter } from './backends';
 import { setup, signed, T0 } from './test-helpers';

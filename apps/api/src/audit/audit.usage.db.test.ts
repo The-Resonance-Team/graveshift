@@ -1,14 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { AuditEvent } from '@graveshift/gateway';
-import { Prisma } from '@prisma/client';
 
 import { dbTestEnabled, openTestDatabase, resetDatabase } from '../../test/database/fixtures';
 import type { PrismaService } from '../infra/prisma.service';
 import { AuditCountersUnavailable } from './audit.errors';
 import { AuditRepo } from './audit.repo';
-import type { UsageRow } from './audit.types';
 import { parsePolicyUsage, usageQuery } from './audit.usage';
-import { DATABASE_NOW, UTC_DAY, usageEntry } from './testing/usage-fixture';
+import { DATABASE_NOW, evaluateExpression, UTC_DAY, usageEntry } from './testing/usage-fixture';
 
 function modelPayload(overrides: Partial<AuditEvent> & { service?: string } = {}) {
   return {
@@ -119,20 +117,18 @@ describe.skipIf(!dbTestEnabled)('Postgres policy usage from durable audit', () =
     await usageEntry(db, {
       type: 'model.call',
       payload: modelPayload({ costUsd: null }),
-      at: Prisma.sql`${UTC_DAY} - INTERVAL '1 millisecond'`,
+      at: await evaluateExpression(db, `${UTC_DAY} - INTERVAL '1 millisecond'`),
     });
     await usageEntry(db, {
       type: 'model.call',
       payload: modelPayload({ costUsd: null }),
-      at: Prisma.sql`${UTC_DAY} + INTERVAL '1 day'`,
+      at: await evaluateExpression(db, `${UTC_DAY} + INTERVAL '1 day'`),
     });
     const expected = { actionsLast10Min: 0, diagnosisLoops: 0, llmSpentTodayUsd: 2 };
     expect(await audit.policyUsage('project-1', 'fixture', 'haunting-1')).toEqual(expected);
-    const shifted = await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL TIME ZONE 'Pacific/Honolulu'`;
-      return parsePolicyUsage(
-        await tx.$queryRaw<UsageRow[]>(usageQuery('project-1', 'fixture', 'haunting-1')),
-      );
+    const shifted = await db.transaction(async (tx) => {
+      await tx.execute(tx.raw.sql`SET LOCAL TIME ZONE 'Pacific/Honolulu'`.affectedCount().build());
+      return parsePolicyUsage(await tx.query(usageQuery(tx, 'project-1', 'fixture', 'haunting-1')));
     });
     expect(shifted).toEqual(expected);
   });
@@ -143,10 +139,16 @@ describe.skipIf(!dbTestEnabled)('Postgres policy usage from durable audit', () =
     await usageEntry(db, {
       ...admitted,
       incidentId: 'another-incident',
-      at: Prisma.sql`${DATABASE_NOW} - INTERVAL '9 minutes'`,
+      at: await evaluateExpression(db, `${DATABASE_NOW} - INTERVAL '9 minutes'`),
     });
-    await usageEntry(db, { ...admitted, at: Prisma.sql`${DATABASE_NOW} - INTERVAL '11 minutes'` });
-    await usageEntry(db, { ...admitted, at: Prisma.sql`${DATABASE_NOW} + INTERVAL '1 hour'` });
+    await usageEntry(db, {
+      ...admitted,
+      at: await evaluateExpression(db, `${DATABASE_NOW} - INTERVAL '11 minutes'`),
+    });
+    await usageEntry(db, {
+      ...admitted,
+      at: await evaluateExpression(db, `${DATABASE_NOW} + INTERVAL '1 hour'`),
+    });
     await usageEntry(db, { ...admitted, projectId: 'project-2' });
     await usageEntry(db, { ...admitted, payload: { service: 'other' } });
     await usageEntry(db, { ...admitted, type: 'actuator.executed' });
@@ -174,7 +176,7 @@ describe.skipIf(!dbTestEnabled)('Postgres policy usage from durable audit', () =
       type: 'model.call',
       incidentId: 'haunting-1',
       payload: modelPayload({ costUsd: null }),
-      at: Prisma.sql`${UTC_DAY} - INTERVAL '1 day'`,
+      at: await evaluateExpression(db, `${UTC_DAY} - INTERVAL '1 day'`),
     });
     await usageEntry(db, {
       type: 'model.call',

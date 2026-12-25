@@ -34,19 +34,31 @@ describe.skipIf(!dbTestEnabled)('identity repository over PostgreSQL', () => {
       projectId: '9001',
       scopes: [],
     });
-    expect(await db.oAuthClient.count()).toBe(1);
+    expect(
+      await db.orm.public.OAuthClient.aggregate((a) => ({ total: a.count() })).then((r) => r.total),
+    ).toBe(1);
     await resetDatabase(db);
-    expect(await db.oAuthClient.count()).toBe(0);
-    expect(await db.project.count()).toBe(0);
-    expect(await db.organization.count()).toBe(0);
-    expect(await db.account.count()).toBe(0);
+    expect(
+      await db.orm.public.OAuthClient.aggregate((a) => ({ total: a.count() })).then((r) => r.total),
+    ).toBe(0);
+    expect(
+      await db.orm.public.Project.aggregate((a) => ({ total: a.count() })).then((r) => r.total),
+    ).toBe(0);
+    expect(
+      await db.orm.public.Organization.aggregate((a) => ({ total: a.count() })).then(
+        (r) => r.total,
+      ),
+    ).toBe(0);
+    expect(
+      await db.orm.public.Account.aggregate((a) => ({ total: a.count() })).then((r) => r.total),
+    ).toBe(0);
   });
 
   test('bootstrapRoot rolls back every write when one statement fails', async () => {
     await clearIdentity(db);
     // The duplicate slug makes the organization insert fail after the account
     // insert. The single transaction must remove the account as well.
-    await db.organization.create({ data: { id: 'seed-org', name: 'Seed', slug: 'root-org' } });
+    await db.orm.public.Organization.create({ id: 'seed-org', name: 'Seed', slug: 'root-org' });
     const root = {
       email: 'root@db.test',
       passwordHash: 'test-only-hash',

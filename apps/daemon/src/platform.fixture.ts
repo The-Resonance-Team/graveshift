@@ -20,6 +20,7 @@ import { createReadRuntime } from './reads';
 import { daemonHandler } from './routes';
 import { routingModel } from './routing-model';
 import { workActivation } from './work-activation';
+import { repositoryClient } from './repository-access';
 import { createWorkCommands, type WorkFlowOptions } from './work-flow';
 
 export const TEST_BASE_SHA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -99,16 +100,18 @@ export async function createPlatform(db: PrismaService, config: PlatformConfig =
     },
     onAudit: gatewayAudit(audit),
   });
+  const repositories = repositoryClient(api, policy);
   const workflow: WorkFlowOptions = {
     projectIds: [...projects],
     agents,
     runtime: api.work,
     policy,
     context: contextClient(api, policy),
+    repositories,
     model: routingModel(gateway),
     audit,
     execute: createFixExecutor({
-      client: recording.client,
+      clientForRepo: () => recording.client,
       gateway,
       verification: { 'team/grave': { commands: [['git', 'diff', '--check']], timeoutMs: 10_000 } },
       dashboardUrl: '',
@@ -173,13 +176,11 @@ export async function createPlatform(db: PrismaService, config: PlatformConfig =
     async seed(assignee = 'needs_agent_Assigned Agent'): Promise<RecordedHaunting> {
       const facts = context();
       const saved = await seedHaunting();
-      await db.workItem.create({
-        data: {
-          ...workItemData(),
-          assignee,
-          service: saved.incident.service,
-          diagnosis: facts.diagnosis,
-        },
+      await db.orm.public.WorkItem.create({
+        ...workItemData(),
+        assignee,
+        service: saved.incident.service,
+        diagnosis: facts.diagnosis as never,
       });
       return saved;
     },
