@@ -9,15 +9,15 @@
     "typecheck": "bun check --no-script -p ."
   },
   "dependencies": {
-    "@ai-sdk/react": "4.0.203",
-    "@astryxdesign/cli": "0.7.26",
-    "@astryxdesign/core": "0.7.26",
-    "@astryxdesign/theme-neutral": "0.7.26",
+    "@ai-sdk/react": "4.0.214",
+    "@astryxdesign/cli": "0.7.33",
+    "@astryxdesign/core": "0.7.33",
+    "@astryxdesign/theme-neutral": "0.7.33",
     "@graveshift/core": "workspace:*",
     "@graveshift/work": "workspace:*",
     "@stylexjs/stylex": "^0.19.0",
-    "ai": "7.1.7",
-    "next": "16.5.2",
+    "ai": "7.1.18",
+    "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
